@@ -55,7 +55,8 @@ user_db.json
 # ==============================
 # Logs
 # ==============================
-*.logalembic.ini
+*.log
+alembic.ini
 .env
 venv/
 __pycache__/

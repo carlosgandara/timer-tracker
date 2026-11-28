@@ -34,6 +34,11 @@
                         <span class="log-dot" style="background-color: {{ log.hex_code }};"></span>
                         <span class="log-activity">{{ log.activity[:3] }}</span>
                         <span class="log-duration">{{ log.duration_min }}m</span>
+                        <form method="POST"
+                              action="{{ url_for('delete_dashboard_log', log_id=log.id, week=selected_week, year=selected_year, offset=offset) }}"
+                              onsubmit="return confirm('Remove this entire timer log from the dashboard?');">
+                            <button type="submit" class="log-delete" aria-label="Remove {{ log.activity }} entry at {{ log.time }}" title="Remove entry">×</button>
+                        </form>
                     </div>
                     {% endfor %}
                 {% else %}
@@ -188,6 +193,24 @@
     .log-duration {
         color: #4a5568;
         font-size: 0.6rem;
+    }
+    .log-delete {
+        display: grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border: 0;
+        border-radius: 4px;
+        background: transparent;
+        color: #9b2c2c;
+        font-family: inherit;
+        font-size: 1rem;
+        line-height: 1;
+        cursor: pointer;
+    }
+    .log-delete:hover, .log-delete:focus-visible {
+        background: #fff5f5;
     }
 
     .empty-day {
