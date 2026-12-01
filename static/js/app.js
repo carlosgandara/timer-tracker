@@ -10,6 +10,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const progress = document.getElementById('timer-progress-fill');
     const status = document.getElementById('timer-status');
     const stop = document.getElementById('stop-btn');
+    const modeButton = document.getElementById('timer-mode');
+    const heading = document.getElementById('timer-heading');
+    let countdownMode = false;
     let selectedColor;
     let pointerStart;
     let session;
@@ -59,11 +62,29 @@ document.addEventListener('DOMContentLoaded', () => {
         minutes.setAttribute('aria-valuetext', minutes.value + ' minutes');
     }
 
+    function selectMode(countdown) {
+        countdownMode = countdown;
+        heading.textContent = countdown ? 'Tap a Color to Set a Timer' : 'Tap a Color to Start';
+        modeButton.textContent = countdown ? 'Back to Stopwatch' : 'Timer';
+    }
+
+    modeButton.addEventListener('click', () => {
+        if (busy || session) return;
+        selectMode(!countdownMode);
+        setup.hidden = true;
+        colorGrid.hidden = false;
+        status.textContent = '';
+    });
+
     colorGrid.querySelectorAll('.color-square').forEach(square => {
         square.addEventListener('click', () => {
             if (!ready || busy || session) return;
-            enableChime();
             selectedColor = square.dataset.color;
+            if (!countdownMode) {
+                startSession({ color: selectedColor });
+                return;
+            }
+            enableChime();
             document.getElementById('countdown-activity').textContent = square.textContent.trim();
             minutes.value = minutes.min;
             showDuration();
@@ -96,14 +117,18 @@ document.addEventListener('DOMContentLoaded', () => {
         if (moved) setup.requestSubmit();
     });
 
-    setup.addEventListener('submit', async event => {
+    setup.addEventListener('submit', event => {
         event.preventDefault();
-        if (busy || session) return;
+        if (!countdownMode || setup.hidden || busy || session) return;
         enableChime();
+        startSession({ color: selectedColor, minutes: Number(minutes.value) });
+    });
+
+    async function startSession(payload) {
         busy = true;
         status.textContent = 'Starting…';
         try {
-            const data = await request('/start', { color: selectedColor, minutes: Number(minutes.value) });
+            const data = await request('/start', payload);
             showTimer(data);
         } catch (error) {
             // A lost response may still mean the server started the timer.
@@ -114,10 +139,13 @@ document.addEventListener('DOMContentLoaded', () => {
             busy = false;
             updateTimer();
         }
-    });
+    }
 
     function showTimer(data) {
-        session = { ...data, receivedAt: Date.now() };
+        session = { elapsed_seconds: 0, ...data, receivedAt: Date.now() };
+        selectMode(Boolean(data.token));
+        modeButton.hidden = true;
+        stop.textContent = data.token ? 'Stop & Save' : 'Stop';
         setup.hidden = colorGrid.hidden = true;
         timer.hidden = false;
         status.textContent = '';
@@ -134,7 +162,7 @@ document.addEventListener('DOMContentLoaded', () => {
             : Math.max(0, Math.floor(session.elapsed_seconds + sinceLoad));
         const formattedMinutes = String(Math.floor(seconds / 60)).padStart(2, '0');
         const formattedSeconds = String(seconds % 60).padStart(2, '0');
-        timerBar.textContent = formattedMinutes + ':' + formattedSeconds;
+        timerBar.textContent = session.token ? formattedMinutes + ':' + formattedSeconds : seconds + 's';
         progress.style.width = session.token
             ? (1 - seconds / session.duration_seconds) * 100 + '%'
             : seconds % 60 / 60 * 100 + '%';
@@ -159,6 +187,7 @@ document.addEventListener('DOMContentLoaded', () => {
             session = pendingSave = null;
             timer.hidden = true;
             colorGrid.hidden = false;
+            modeButton.hidden = false;
             status.textContent = 'Saved to the dashboard.';
         } catch {
             status.textContent = 'Could not save. Tap Retry Save.';
@@ -167,7 +196,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } finally {
             stop.disabled = busy = false;
         }
-        stop.textContent = 'Stop & Save';
+        stop.textContent = countdownMode ? 'Stop & Save' : 'Stop';
     }
 
     stop.addEventListener('click', () => {

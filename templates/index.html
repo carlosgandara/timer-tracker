@@ -5,8 +5,8 @@
     <!-- Mascot & Title -->
     <div class="hero">
         <span class="mascot-big">🦊</span>
-        <h1>Tap a Color to Start</h1>
-        <p class="subtitle">Tap a color, then swipe to set the countdown.</p>
+        <h1 id="timer-heading">Tap a Color to Start</h1>
+        <button type="button" id="timer-mode" class="change-color">Timer</button>
     </div>
 
     <!-- Color Grid -->
@@ -39,7 +39,7 @@
         <div class="timer-progress">
             <div class="timer-progress-fill" id="timer-progress-fill" style="width: 0%;"></div>
         </div>
-        <button type="button" id="stop-btn" class="stop-btn">Stop &amp; Save</button>
+        <button type="button" id="stop-btn" class="stop-btn">Stop</button>
     </div>
     <p id="timer-status" class="timer-status" role="status"></p>
 </div>
