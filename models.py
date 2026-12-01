@@ -26,3 +26,13 @@ class TimerSession(db.Model):
     color = db.Column(db.String(20), nullable=False)
     activity = db.Column(db.String(50), nullable=True)
     start_time = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class Countdown(db.Model):
+    __tablename__ = "countdowns"
+    id = db.Column(db.Integer, primary_key=True)
+    token = db.Column(db.String(32), nullable=False)
+    color = db.Column(db.String(20), nullable=False)
+    activity = db.Column(db.String(50), nullable=False)
+    start_time = db.Column(db.DateTime, nullable=False)
+    end_time = db.Column(db.DateTime, nullable=False)

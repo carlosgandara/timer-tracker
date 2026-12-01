@@ -29,6 +29,26 @@ p { color: #4a5568; margin-bottom: 1.5rem; }
 .color-grid.compact { gap: 0.6rem; }
 .color-square.small { aspect-ratio: 1/1; max-width: 80px; border-radius: 12px; font-size: 0.7rem; }
 .color-square.small .color-label { font-size: 0.7rem; padding: 0.2rem; }
+.color-grid[hidden] { display: none; }
+.color-square:focus-visible { outline: 3px solid #1a2332; outline-offset: 2px; }
+
+.countdown-setup { text-align: center; }
+.countdown-setup output { display: block; margin: 0.5rem 0; font-size: 2.75rem; font-weight: 700; }
+.countdown-setup label { display: block; color: #4a5568; }
+.countdown-setup input {
+    display: block;
+    width: min(100%, 24rem);
+    height: 44px;
+    margin: 0.25rem auto;
+    accent-color: #365fbe;
+    cursor: ew-resize;
+    touch-action: pan-y;
+}
+.change-color, .countdown-start { font: inherit; cursor: pointer; }
+.change-color { margin-bottom: 0.75rem; padding: 0.4rem; border: 0; background: transparent; color: #365fbe; }
+.countdown-start { padding: 0.55rem 1.3rem; border: 0; border-radius: 8px; background: #365fbe; color: white; }
+.timer-status { margin-top: 1rem; text-align: center; }
+.timer-status:empty { display: none; }
 
 /* ----- TIMER SECTION ----- */
 .timer-section { background: white; border-radius: 16px; padding: 2rem; box-shadow: 0 4px 12px rgba(0,0,0,0.06); margin-top: 1rem; }

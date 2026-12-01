@@ -6,32 +6,41 @@
     <div class="hero">
         <span class="mascot-big">🦊</span>
         <h1>Tap a Color to Start</h1>
-        <p class="subtitle">Choose what you're doing, then tap "Stop" when you're done.</p>
+        <p class="subtitle">Tap a color, then swipe to set the countdown.</p>
     </div>
 
     <!-- Color Grid -->
     <div class="color-grid compact">
         {% for color in colors %}
-        <div class="color-square small" 
+        <button type="button" class="color-square small"
              data-color="{{ color.color }}" 
              style="background: {{ color.hex_code }};" 
              title="{{ color.activity }}">
             <span class="color-label">{{ color.activity }}</span>
-        </div>
+        </button>
         {% endfor %}
     </div>
 
-    <!-- Timer Section -->
-    <div class="timer-section" id="timer-section" style="display: none;">
+    <form class="timer-section countdown-setup" id="countdown-setup" hidden>
+        <button type="button" id="change-color" class="change-color">Change color</button>
+        <h2 id="countdown-activity"></h2>
+        <output id="countdown-preview" for="countdown-minutes">1 min</output>
+        <label for="countdown-minutes">Swipe right and release to start</label>
+        <input type="range" id="countdown-minutes" aria-label="Countdown duration" min="1" max="60" value="1">
+        <button type="submit" class="countdown-start">Start</button>
+    </form>
+
+    <div class="timer-section" id="timer-section" hidden>
         <div class="timer-header">
             <span class="mascot-timer" id="mascot-emoji">🦊</span>
             <span id="current-activity" class="activity-name">Working...</span>
         </div>
-        <div class="timer-display" id="timer-bar">0s</div>
+        <div class="timer-display" id="timer-bar" role="timer">00:00</div>
         <div class="timer-progress">
             <div class="timer-progress-fill" id="timer-progress-fill" style="width: 0%;"></div>
         </div>
-        <button id="stop-btn" class="stop-btn">⏹ Stop</button>
+        <button type="button" id="stop-btn" class="stop-btn">Stop &amp; Save</button>
     </div>
+    <p id="timer-status" class="timer-status" role="status"></p>
 </div>
 {% endblock %}

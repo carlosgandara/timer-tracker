@@ -1,6 +1,8 @@
 from flask import Flask, render_template, request, jsonify, redirect, url_for, flash
 from config import Config
-from models import db, Log, ColorMap, TimerSession
+from models import db, Log, ColorMap, TimerSession, Countdown
+from sqlalchemy.exc import IntegrityError
+from uuid import uuid4
 from datetime import datetime, timedelta
 from collections import defaultdict
 
@@ -263,6 +265,37 @@ def get_logs_by_date(date):
 
 # ========== PERSISTENT TIMER ROUTES ==========
 
+def finish_countdown(countdown, now):
+    end = min(now, countdown.end_time)
+    elapsed = max(0, int((end - countdown.start_time).total_seconds()))
+    claimed = Countdown.query.filter_by(id=countdown.id, token=countdown.token).delete()
+    if claimed:
+        db.session.add(Log(
+            color=countdown.color, activity=countdown.activity, duration=elapsed, timestamp=end
+        ))
+    db.session.commit()
+
+
+@app.before_request
+def save_expired_countdown():
+    if request.endpoint in {"index", "dashboard", "active_timer", "start_timer", "get_logs_by_date"}:
+        now = datetime.utcnow()
+        countdown = Countdown.query.filter(Countdown.end_time <= now).first()
+        if countdown:
+            finish_countdown(countdown, now)
+
+
+def countdown_status(countdown):
+    return {
+        "active": True,
+        "token": countdown.token,
+        "color": countdown.color,
+        "activity": countdown.activity,
+        "duration_seconds": (countdown.end_time - countdown.start_time).total_seconds(),
+        "remaining_seconds": max(0, (countdown.end_time - datetime.utcnow()).total_seconds()),
+    }
+
+
 @app.route("/start", methods=["POST"])
 def start_timer():
     """Start a timer session – saves to database."""
@@ -274,6 +307,28 @@ def start_timer():
     
     color_map = ColorMap.query.filter_by(color=color).first()
     activity = color_map.activity if color_map else color
+
+    if "minutes" in data:
+        minutes = data["minutes"]
+        if type(minutes) is not int or not 1 <= minutes <= 60 or not color_map:
+            return jsonify({"error": "Choose an activity and a duration from 1 to 60 minutes."}), 400
+        if TimerSession.query.first():
+            return jsonify({"error": "A timer is already running."}), 409
+        start = datetime.utcnow()
+        countdown = Countdown(
+            id=1, token=uuid4().hex, color=color, activity=activity,
+            start_time=start, end_time=start + timedelta(minutes=minutes),
+        )
+        db.session.add(countdown)
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            return jsonify({"error": "A countdown is already running."}), 409
+        return jsonify(countdown_status(countdown))
+
+    if Countdown.query.first():
+        return jsonify({"error": "A countdown is already running."}), 409
 
     # Clear any previous active session
     TimerSession.query.delete()
@@ -295,6 +350,15 @@ def start_timer():
 def stop_timer():
     """Stop the timer – saves the log and deletes the session."""
     data = request.get_json()
+    if "token" in data:
+        token = data["token"]
+        if not isinstance(token, str) or len(token) != 32:
+            return jsonify({"error": "Invalid countdown token."}), 400
+        countdown = Countdown.query.filter_by(token=token).first()
+        if countdown:
+            finish_countdown(countdown, datetime.utcnow())
+        return jsonify({"success": True})
+
     color = data.get("color")
     duration = data.get("duration")
 
@@ -319,6 +383,9 @@ def stop_timer():
 @app.route("/active-timer")
 def active_timer():
     """Check if there's an active timer session."""
+    countdown = Countdown.query.first()
+    if countdown:
+        return jsonify(countdown_status(countdown))
     session = TimerSession.query.first()
     if session:
         elapsed = (datetime.utcnow() - session.start_time).total_seconds()
