@@ -1,7 +1,9 @@
 from flask import Flask, render_template, request, jsonify, redirect, url_for, flash
 from config import Config
 from models import db, Log, ColorMap, TimerSession, Countdown
-from sqlalchemy.exc import IntegrityError
+from pathlib import Path
+from sqlalchemy import inspect
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from uuid import uuid4
 from datetime import datetime, timedelta
 from collections import defaultdict
@@ -12,8 +14,24 @@ app.config.from_object(Config)
 db.init_app(app)
 
 with app.app_context():
+    require_existing_database = app.config["REQUIRE_EXISTING_DATABASE"]
+    if require_existing_database:
+        if not app.config["DATABASE_URL"]:
+            raise RuntimeError("DATABASE_URL is required when REQUIRE_EXISTING_DATABASE=1.")
+        database_url = db.engine.url
+        if database_url.get_backend_name() == "sqlite":
+            if not database_url.database or not Path(database_url.database).is_file():
+                raise RuntimeError("The configured SQLite database file is missing.")
+        try:
+            existing_tables = set(inspect(db.engine).get_table_names())
+        except SQLAlchemyError:
+            raise RuntimeError("The configured database could not be opened.") from None
+        required_tables = {Log.__tablename__, ColorMap.__tablename__, TimerSession.__tablename__}
+        if not required_tables.issubset(existing_tables):
+            raise RuntimeError("The configured database is missing Timer Tracker tables.")
+
     db.create_all()
-    if ColorMap.query.count() == 0:
+    if not require_existing_database and ColorMap.query.count() == 0:
         defaults = [
             ("blue", "#4f8cf7", "Work", False),
             ("green", "#38a169", "Rest", False),

@@ -1,5 +1,12 @@
 # Timer Tracker repository instructions
 
+## Keep the app portable
+
+- Keep application code and its storage configuration independent of the hosting provider. Use the same database contract on a laptop, in Docker, on Railway, and on other hosts. Keep provider-specific setup in deployment configuration.
+- Local development may use SQLite out of the box. In hosted deployments, use `DATABASE_URL` to point to an existing SQLite database on persistent storage or to an existing PostgreSQL database.
+- Production startup must fail if the configured database is missing, unreadable, or uninitialized. Validate it before creating tables or seeding default activities. Creating a new database must be an explicit setup step.
+- In production, set `REQUIRE_EXISTING_DATABASE=1` together with `DATABASE_URL`. For SQLite on a volume mounted at `/data`, set `DATABASE_URL=sqlite:////data/colors.db` after the verified database file has been copied there.
+
 ## Protect production data before deploying
 
 - Treat pushes and merges to `main` as production deployments. Railway watches this branch. Review the diff and verify production storage before pushing to it, even for documentation-only changes. If storage cannot be verified, publish the work on a separate branch and report what is missing.
@@ -12,7 +19,7 @@
 
 `config.py` uses `DATABASE_URL` when set. Otherwise it uses SQLite at `$RAILWAY_VOLUME_MOUNT_PATH/colors.db` when Railway provides a mount path, or `colors.db` in the application directory. A volume mounted at `/data` gives the app `/data/colors.db`. The application-directory fallback is suitable for local development. On Railway it uses the deployment container's ephemeral filesystem.
 
-`app.py` creates missing tables at startup and seeds eight default activities when the activity table is empty. A newly created database can therefore pass the app's health check while the original data is missing. Attaching an empty volume does not copy existing data into it.
+With `REQUIRE_EXISTING_DATABASE=1`, `app.py` checks for the existing database and its core tables before creating any feature tables, and skips default activity seeding. Without the guard, startup creates missing tables and seeds eight activities if the activity table is empty. Attaching an empty volume does not copy existing data into it.
 
 ## Incident and recovery
 
