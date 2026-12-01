@@ -76,6 +76,28 @@ def log():
 
     return jsonify({"success": True, "log_id": log_entry.id})
 
+
+def log_bounds(log):
+    end = log.timestamp.replace(microsecond=0)
+    return end - timedelta(seconds=max(0, log.duration)), end
+
+
+def available_gaps(day, logs, now):
+    end_of_day = min(day + timedelta(days=1), now.replace(second=0, microsecond=0))
+    cursor = day
+    gaps = []
+    for log in logs:
+        if log["duration"] <= 0:
+            continue
+        start = min(log["timestamp"], end_of_day)
+        if start - cursor >= timedelta(minutes=1):
+            gaps.append((cursor, start))
+        cursor = max(cursor, log["timestamp"] + timedelta(seconds=log["duration"]))
+    if end_of_day - cursor >= timedelta(minutes=1):
+        gaps.append((cursor, end_of_day))
+    return gaps
+
+
 @app.route("/dashboard")
 def dashboard():
     offset_minutes = request.args.get("offset", 0, type=int)
@@ -110,14 +132,15 @@ def dashboard():
         day_str = day.strftime("%Y-%m-%d")
         days_data[day_str] = {
             "date": day.strftime("%A, %B %d"),
+            "midnight": day,
             "logs": []
         }
 
     summary = defaultdict(int)
     color_maps = {color_map.color: color_map for color_map in ColorMap.query.all()}
     for log in logs:
-        end = log.timestamp.replace(microsecond=0) - offset_delta
-        start = end - timedelta(seconds=max(log.duration, 0))
+        start_utc, end_utc = log_bounds(log)
+        start, end = start_utc - offset_delta, end_utc - offset_delta
         segment_start = max(start, monday_local)
         visible_end = min(end, next_monday_local)
         color_map = color_maps.get(log.color)
@@ -145,6 +168,7 @@ def dashboard():
     for day in days_data.values():
         day["logs"].sort(key=lambda log: log["timestamp"])
         day["total"] = round(sum(log["duration"] for log in day["logs"]) / 60, 1)
+        day["gaps"] = available_gaps(day["midnight"], day["logs"], now_local)
 
     summary_list = []
     total_seconds = sum(summary.values())
@@ -172,6 +196,8 @@ def dashboard():
     return render_template(
         "dashboard.html",
         days=days_data,
+        activities=sorted(color_maps.values(), key=lambda item: item.activity.casefold()),
+        gap_error=request.args.get("gap_error") == "1",
         summary=summary_list,
         total_hours=total_hours,
         selected_week=selected_week,
@@ -179,6 +205,44 @@ def dashboard():
         years=years,
         offset=offset_minutes
     )
+
+@app.post("/dashboard/logs/add")
+def add_dashboard_log():
+    offset = request.args.get("offset", 0, type=int)
+    try:
+        date = datetime.fromisoformat(request.form["date"])
+        day = datetime.combine(date.date(), datetime.min.time())
+        start_text, end_text = request.form["gap"].split("/")
+        start = datetime.fromisoformat(start_text)
+        end = datetime.fromisoformat(end_text)
+        offset_delta = timedelta(minutes=offset)
+        if not -1440 < offset < 1440 or not day <= start < end <= day + timedelta(days=1):
+            raise ValueError
+        start_utc, end_utc = start + offset_delta, end + offset_delta
+        if end_utc > datetime.utcnow() or end_utc - start_utc < timedelta(minutes=1):
+            raise ValueError
+    except (KeyError, ValueError, TypeError, OverflowError):
+        return redirect(url_for("dashboard", gap_error=1), code=303)
+
+    year, week, _ = day.isocalendar()
+    target = {"year": year, "week": week, "offset": offset}
+    activity = ColorMap.query.filter_by(color=request.form.get("color")).first()
+    logs = Log.query.filter(Log.timestamp > start_utc, Log.duration > 0)
+    if not activity or any(
+        log_start < end_utc and log_end > start_utc
+        for log_start, log_end in map(log_bounds, logs)
+    ):
+        return redirect(url_for("dashboard", **target, gap_error=1), code=303)
+
+    db.session.add(Log(
+        color=activity.color,
+        activity=activity.activity,
+        duration=int((end_utc - start_utc).total_seconds()),
+        timestamp=end_utc,
+    ))
+    db.session.commit()
+    return redirect(url_for("dashboard", **target), code=303)
+
 
 @app.post("/dashboard/logs/<int:log_id>/delete")
 def delete_dashboard_log(log_id):
