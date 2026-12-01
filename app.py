@@ -114,6 +114,7 @@ def dashboard():
                 "id": log.id,
                 "timestamp": timestamp,
                 "time": timestamp.strftime("%I:%M %p"),
+                "end_time": (timestamp + timedelta(seconds=max(seconds, 0))).strftime("%I:%M %p"),
                 "hex_code": color_map.hex_code if color_map else "#cccccc",
                 "activity": log.activity or log.color,
                 "duration": seconds,

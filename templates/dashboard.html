@@ -30,7 +30,10 @@
                 {% if day_data.logs %}
                     {% for log in day_data.logs %}
                     <div class="log-entry">
-                        <span class="log-time">{{ log.time }}</span>
+                        <span class="log-time">
+                            {{ log.time }}<br>
+                            <span class="log-end-time">– {{ log.end_time }}</span>
+                        </span>
                         <span class="log-dot" style="background-color: {{ log.hex_code }};"></span>
                         <span class="log-activity">{{ log.activity[:3] }}</span>
                         <span class="log-duration">{{ log.duration_min }}m</span>
@@ -175,8 +178,9 @@
     }
     .log-time {
         color: #4a5568;
-        width: 35px;
         font-size: 0.6rem;
+        line-height: 1.3;
+        white-space: nowrap;
     }
     .log-dot {
         width: 10px;
@@ -308,7 +312,7 @@
             padding: 0.3rem;
         }
         .log-entry { font-size: 0.6rem; }
-        .log-time { width: 30px; font-size: 0.5rem; }
+        .log-time { font-size: 0.55rem; }
         .log-dot { width: 8px; height: 8px; }
         .log-activity { font-size: 0.6rem; }
         .log-duration { font-size: 0.5rem; }
