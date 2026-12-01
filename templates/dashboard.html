@@ -19,7 +19,7 @@
     </form>
 
     {% if gap_error %}
-    <p role="alert">That time slot is no longer available, or the activity was removed. Choose another slot or activity.</p>
+    <p role="alert">Choose a start and end time inside an open slot and select a saved activity.</p>
     {% endif %}
 
     <!-- 7‑Column Grid (Daily Logs) -->
@@ -38,11 +38,21 @@
                             Open time
                             <select name="gap" required>
                                 {% for start, end in day_data.gaps %}
-                                <option value="{{ start.isoformat() }}/{{ end.isoformat() }}">
-                                    {{ start.strftime('%I:%M %p') }}–{{ end.strftime('%I:%M %p') }}
+                                <option value="{{ start.isoformat() }}/{{ end.isoformat() }}"
+                                        data-start="{{ start.strftime('%H:%M') }}"
+                                        data-end="{{ end.strftime('%H:%M') }}">
+                                    {{ start.strftime('%I:%M %p') }}–{{ 'Midnight (next day)' if end.date() != start.date() else end.strftime('%I:%M %p') }}
                                 </option>
                                 {% endfor %}
                             </select>
+                        </label>
+                        <label>
+                            Start time
+                            <input type="time" name="start_time" value="{{ day_data.gaps[0][0].strftime('%H:%M') }}" required>
+                        </label>
+                        <label>
+                            End time
+                            <input type="time" name="end_time" value="{{ day_data.gaps[0][1].strftime('%H:%M') }}" required>
                         </label>
                         <label>
                             Activity
@@ -122,6 +132,14 @@
             const year = urlParams.get('year') || {{ selected_year }};
             window.location.href = window.location.pathname + '?week=' + week + '&year=' + year + '&offset=' + offset;
         }
+        document.querySelectorAll('.gap-form').forEach(form => {
+            const gap = form.elements.namedItem('gap');
+            gap.addEventListener('change', () => {
+                const selected = gap.selectedOptions[0];
+                form.elements.namedItem('start_time').value = selected.dataset.start;
+                form.elements.namedItem('end_time').value = selected.dataset.end;
+            });
+        });
     });
 </script>
 
@@ -213,7 +231,7 @@
         text-align: left;
         font-size: 0.75rem;
     }
-    .gap-form select { display: block; width: 100%; min-width: 0; margin-top: 0.2rem; }
+    .gap-form select, .gap-form input[type="time"] { display: block; width: 100%; min-width: 0; margin-top: 0.2rem; }
     .gap-form .btn-go { justify-self: start; }
 
     .day-logs {

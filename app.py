@@ -89,10 +89,12 @@ def available_gaps(day, logs, now):
     for log in logs:
         if log["duration"] <= 0:
             continue
-        start = min(log["timestamp"], end_of_day)
+        start = min(log["timestamp"].replace(second=0), end_of_day)
         if start - cursor >= timedelta(minutes=1):
             gaps.append((cursor, start))
-        cursor = max(cursor, log["timestamp"] + timedelta(seconds=log["duration"]))
+        occupied_until = log["timestamp"] + timedelta(seconds=log["duration"])
+        next_minute = (occupied_until + timedelta(seconds=59)).replace(second=0)
+        cursor = max(cursor, next_minute)
     if end_of_day - cursor >= timedelta(minutes=1):
         gaps.append((cursor, end_of_day))
     return gaps
@@ -213,10 +215,15 @@ def add_dashboard_log():
         date = datetime.fromisoformat(request.form["date"])
         day = datetime.combine(date.date(), datetime.min.time())
         start_text, end_text = request.form["gap"].split("/")
-        start = datetime.fromisoformat(start_text)
-        end = datetime.fromisoformat(end_text)
+        gap_start = datetime.fromisoformat(start_text)
+        gap_end = datetime.fromisoformat(end_text)
+        start = datetime.combine(day, datetime.strptime(request.form["start_time"], "%H:%M").time())
+        end = datetime.combine(day, datetime.strptime(request.form["end_time"], "%H:%M").time())
+        next_day = day + timedelta(days=1)
+        if end == day and gap_end == next_day:
+            end = next_day
         offset_delta = timedelta(minutes=offset)
-        if not -1440 < offset < 1440 or not day <= start < end <= day + timedelta(days=1):
+        if not -1440 < offset < 1440 or not day <= gap_start <= start < end <= gap_end <= next_day:
             raise ValueError
         start_utc, end_utc = start + offset_delta, end + offset_delta
         if end_utc > datetime.utcnow() or end_utc - start_utc < timedelta(minutes=1):
