@@ -169,7 +169,9 @@ def dashboard():
 
     for day in days_data.values():
         day["logs"].sort(key=lambda log: log["timestamp"])
-        day["total"] = round(sum(log["duration"] for log in day["logs"]) / 60, 1)
+        total_minutes = sum(log["duration"] for log in day["logs"]) / 60
+        day["total"] = round(total_minutes, 1)
+        day["total_hours"], day["remaining_minutes"] = divmod(round(total_minutes), 60)
         day["gaps"] = available_gaps(day["midnight"], day["logs"], now_local)
 
     summary_list = []

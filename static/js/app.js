@@ -7,6 +7,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const preview = document.getElementById('countdown-preview');
     const timer = document.getElementById('timer-section');
     const timerBar = document.getElementById('timer-bar');
+    const timerReadable = document.getElementById('timer-readable');
     const progress = document.getElementById('timer-progress-fill');
     const status = document.getElementById('timer-status');
     const stop = document.getElementById('stop-btn');
@@ -163,6 +164,14 @@ document.addEventListener('DOMContentLoaded', () => {
         const formattedMinutes = String(Math.floor(seconds / 60)).padStart(2, '0');
         const formattedSeconds = String(seconds % 60).padStart(2, '0');
         timerBar.textContent = session.token ? formattedMinutes + ':' + formattedSeconds : seconds + 's';
+        const elapsedMinutes = Math.floor(seconds / 60);
+        timerReadable.hidden = Boolean(session.token) || elapsedMinutes < 1;
+        if (!timerReadable.hidden) {
+            const hours = Math.floor(elapsedMinutes / 60);
+            timerReadable.textContent = hours
+                ? hours + 'h ' + elapsedMinutes % 60 + 'm'
+                : elapsedMinutes + ' min';
+        }
         progress.style.width = session.token
             ? (1 - seconds / session.duration_seconds) * 100 + '%'
             : seconds % 60 / 60 * 100 + '%';

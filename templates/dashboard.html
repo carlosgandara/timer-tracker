@@ -93,7 +93,7 @@
                 {% endif %}
             </div>
             <div class="day-total">
-                {{ day_data.total }}
+                {{ day_data.total }} min{% if day_data.total_hours > 0 %} ({{ day_data.total_hours }}h {{ day_data.remaining_minutes }}m){% endif %}
             </div>
         </div>
         {% endfor %}
