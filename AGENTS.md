@@ -1,5 +1,40 @@
 # Timer Tracker repository instructions
 
+### Platform independence — Mandatory
+
+Build a portable, hosting-provider-independent application.
+
+Do not assume Railway, Render, AWS, or any other hosting provider is the permanent deployment environment.
+
+- Keep hosting-specific configuration separate from application logic.
+- Support local Windows development and Linux production.
+- Use environment variables for configurable resources.
+- Avoid hardcoded filesystem paths, domains, ports, and database locations.
+- Maintain a documented Python runtime and pinned dependencies.
+- Make database backups transferable between environments.
+- Preserve a migration path from SQLite to PostgreSQL.
+- Do not introduce proprietary hosting services without explicit approval.
+- Verify local functionality before introducing provider-specific deployment configuration.
+- Obtain approval before selecting a production hosting provider.
+
+Apply these requirements to every development phase.
+
+## Copy-ready prompts
+
+### AI prompt
+
+> Before editing Timer Tracker, explain the proposed user flow in plain language. Name the buttons, the default mode, what each tap does, and when the session is saved. Confirm any behavior or layout that the owner has not explicitly approved. Treat an added feature as an addition to the existing workflow.
+>
+> The approved home page opens in Stopwatch mode. Under **Tap a Color to Start**, the small **Timer** button switches the same activity grid to countdown mode. In Stopwatch mode, tapping a color starts counting up immediately, and **Stop** saves the elapsed time. In Timer mode, tapping a color selects the activity. Swiping the duration slider and releasing starts the countdown. At zero, the open page chimes and the app saves the session. **Stop & Save** saves elapsed time when stopped early. **Back to Stopwatch** returns to the count-up mode.
+>
+> Test both flows locally. Treat implementation approval and production deployment approval as separate decisions. Before pushing to a deployment branch, verify that production uses its existing persistent database and record known activities and logs to check afterward. Keep the database connection and mounted storage unchanged during feature releases. After deploying, verify the intended revision and that those records remain visible. Report what you actually verified and any blockers.
+
+### Human prompt
+
+> Keep the original Stopwatch as the default. When I tap a color, it should count up immediately. **Stop** saves that session. Give me a small **Timer** button below **Tap a Color to Start**. It uses the same colors, lets me swipe to set a countdown, and chimes and saves at zero. **Back to Stopwatch** takes me back.
+>
+> Tell me how the change will work before building it. If something is unclear, ask me. Test both modes before asking me to deploy. When I approve deployment, use the same production database and check that my saved tasks and logs still appear after the update.
+
 ## Keep the app portable
 
 - Keep application code and its storage configuration independent of the hosting provider. Use the same database contract on a laptop, in Docker, on Railway, and on other hosts. Keep provider-specific setup in deployment configuration.
