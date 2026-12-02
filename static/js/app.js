@@ -183,7 +183,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!pendingSave) {
             pendingSave = session.token ? { token: session.token } : {
                 color: session.color,
-                duration: Math.max(0, Math.floor(session.elapsed_seconds + (Date.now() - session.receivedAt) / 1000))
+                start_time: session.start_time
             };
             if (expired) chime();
         }
@@ -198,8 +198,8 @@ document.addEventListener('DOMContentLoaded', () => {
             colorGrid.hidden = false;
             modeButton.hidden = false;
             status.textContent = 'Saved to the dashboard.';
-        } catch {
-            status.textContent = 'Could not save. Tap Retry Save.';
+        } catch (error) {
+            status.textContent = error.message + ' Tap Retry Save.';
             stop.textContent = 'Retry Save';
             return;
         } finally {

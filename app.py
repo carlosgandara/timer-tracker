@@ -2,8 +2,8 @@ from flask import Flask, render_template, request, jsonify, redirect, url_for, f
 from config import Config
 from models import db, Log, ColorMap, TimerSession, Countdown
 from pathlib import Path
-from sqlalchemy import inspect
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy import inspect, text
+from sqlalchemy.exc import SQLAlchemyError
 from uuid import uuid4
 from datetime import datetime, timedelta
 from collections import defaultdict
@@ -64,13 +64,22 @@ def log():
     color = data.get("color")
     duration = data.get("duration")
 
-    if not color or duration is None:
+    if not color or type(duration) is not int or duration < 0:
         return jsonify({"error": "Missing color or duration"}), 400
+
+    lock_activity_writes()
+    end = datetime.utcnow().replace(microsecond=0)
+    try:
+        start = end - timedelta(seconds=duration)
+    except OverflowError:
+        return jsonify({"error": "Invalid duration."}), 400
+    if overlaps_saved_log(start, end) or overlaps_active_timer(start, end):
+        return jsonify({"error": "Another activity already covers this time."}), 409
 
     color_map = ColorMap.query.filter_by(color=color).first()
     activity = color_map.activity if color_map else color
 
-    log_entry = Log(color=color, activity=activity, duration=int(duration))
+    log_entry = Log(color=color, activity=activity, duration=duration, timestamp=end)
     db.session.add(log_entry)
     db.session.commit()
 
@@ -80,6 +89,35 @@ def log():
 def log_bounds(log):
     end = log.timestamp.replace(microsecond=0)
     return end - timedelta(seconds=max(0, log.duration)), end
+
+
+def lock_activity_writes():
+    # Serialize interval checks with writes across requests and workers.
+    backend = db.engine.url.get_backend_name()
+    if backend == "sqlite":
+        db.session.execute(text("BEGIN IMMEDIATE"))
+    elif backend == "postgresql":
+        db.session.execute(text("LOCK TABLE logs IN SHARE ROW EXCLUSIVE MODE"))
+
+
+def overlaps_saved_log(start, end):
+    if start >= end:
+        return False
+    logs = Log.query.filter(Log.timestamp > start, Log.duration > 0)
+    return any(
+        log_start < end and log_end > start
+        for log_start, log_end in map(log_bounds, logs)
+    )
+
+
+def overlaps_active_timer(start, end):
+    stopwatch = TimerSession.query.first()
+    countdown = Countdown.query.first()
+    return bool(
+        (stopwatch and end > stopwatch.start_time.replace(microsecond=0))
+        or (countdown and start < countdown.end_time.replace(microsecond=0)
+            and end > countdown.start_time.replace(microsecond=0))
+    )
 
 
 def available_gaps(day, logs, now):
@@ -235,12 +273,9 @@ def add_dashboard_log():
 
     year, week, _ = day.isocalendar()
     target = {"year": year, "week": week, "offset": offset}
+    lock_activity_writes()
     activity = ColorMap.query.filter_by(color=request.form.get("color")).first()
-    logs = Log.query.filter(Log.timestamp > start_utc, Log.duration > 0)
-    if not activity or any(
-        log_start < end_utc and log_end > start_utc
-        for log_start, log_end in map(log_bounds, logs)
-    ):
+    if not activity or overlaps_saved_log(start_utc, end_utc) or overlaps_active_timer(start_utc, end_utc):
         return redirect(url_for("dashboard", **target, gap_error=1), code=303)
 
     db.session.add(Log(
@@ -357,23 +392,31 @@ def get_logs_by_date(date):
 # ========== PERSISTENT TIMER ROUTES ==========
 
 def finish_countdown(countdown, now):
-    end = min(now, countdown.end_time)
-    elapsed = max(0, int((end - countdown.start_time).total_seconds()))
-    claimed = Countdown.query.filter_by(id=countdown.id, token=countdown.token).delete()
-    if claimed:
-        db.session.add(Log(
-            color=countdown.color, activity=countdown.activity, duration=elapsed, timestamp=end
-        ))
-    db.session.commit()
+    start = countdown.start_time.replace(microsecond=0)
+    end = min(now, countdown.end_time).replace(microsecond=0)
+    if overlaps_saved_log(start, end):
+        return False
+    db.session.add(Log(
+        color=countdown.color, activity=countdown.activity,
+        duration=max(0, int((end - start).total_seconds())), timestamp=end,
+    ))
+    db.session.delete(countdown)
+    return True
 
 
 @app.before_request
 def save_expired_countdown():
-    if request.endpoint in {"index", "dashboard", "active_timer", "start_timer", "get_logs_by_date"}:
+    if request.endpoint in {"index", "dashboard", "active_timer", "get_logs_by_date"}:
         now = datetime.utcnow()
-        countdown = Countdown.query.filter(Countdown.end_time <= now).first()
-        if countdown:
-            finish_countdown(countdown, now)
+        expired = Countdown.query.filter(Countdown.end_time <= now)
+        if expired.first():
+            db.session.rollback()
+            lock_activity_writes()
+            countdown = expired.first()
+            if countdown and finish_countdown(countdown, now):
+                db.session.commit()
+            else:
+                db.session.rollback()
 
 
 def countdown_status(countdown):
@@ -395,6 +438,16 @@ def start_timer():
     
     if not color:
         return jsonify({"error": "Missing color"}), 400
+
+    lock_activity_writes()
+    now = datetime.utcnow()
+    countdown = Countdown.query.first()
+    if countdown:
+        if countdown.end_time > now or not finish_countdown(countdown, now):
+            return jsonify({"error": "A countdown is already running or waiting to be saved."}), 409
+        db.session.flush()
+    if TimerSession.query.first():
+        return jsonify({"error": "A stopwatch is already running."}), 409
     
     color_map = ColorMap.query.filter_by(color=color).first()
     activity = color_map.activity if color_map else color
@@ -403,27 +456,13 @@ def start_timer():
         minutes = data["minutes"]
         if type(minutes) is not int or not 1 <= minutes <= 60 or not color_map:
             return jsonify({"error": "Choose an activity and a duration from 1 to 60 minutes."}), 400
-        if TimerSession.query.first():
-            return jsonify({"error": "A timer is already running."}), 409
-        start = datetime.utcnow()
         countdown = Countdown(
             id=1, token=uuid4().hex, color=color, activity=activity,
-            start_time=start, end_time=start + timedelta(minutes=minutes),
+            start_time=now, end_time=now + timedelta(minutes=minutes),
         )
         db.session.add(countdown)
-        try:
-            db.session.commit()
-        except IntegrityError:
-            db.session.rollback()
-            return jsonify({"error": "A countdown is already running."}), 409
+        db.session.commit()
         return jsonify(countdown_status(countdown))
-
-    if Countdown.query.first():
-        return jsonify({"error": "A countdown is already running."}), 409
-
-    # Clear any previous active session
-    TimerSession.query.delete()
-    db.session.commit()
 
     # Create new session
     session = TimerSession(color=color, activity=activity)
@@ -441,32 +480,34 @@ def start_timer():
 def stop_timer():
     """Stop the timer – saves the log and deletes the session."""
     data = request.get_json()
+    lock_activity_writes()
     if "token" in data:
         token = data["token"]
         if not isinstance(token, str) or len(token) != 32:
             return jsonify({"error": "Invalid countdown token."}), 400
         countdown = Countdown.query.filter_by(token=token).first()
         if countdown:
-            finish_countdown(countdown, datetime.utcnow())
+            if not finish_countdown(countdown, datetime.utcnow()):
+                return jsonify({"error": "Another activity already covers this time."}), 409
+            db.session.commit()
         return jsonify({"success": True})
 
     color = data.get("color")
-    duration = data.get("duration")
-
-    if not color or duration is None:
-        return jsonify({"error": "Missing color or duration"}), 400
-
-    # Get activity from ColorMap
-    color_map = ColorMap.query.filter_by(color=color).first()
-    activity = color_map.activity if color_map else color
-
-    # Save the log
-    log_entry = Log(color=color, activity=activity, duration=int(duration))
+    session = TimerSession.query.first()
+    if not session or session.color != color or (
+        "start_time" in data and data["start_time"] != session.start_time.isoformat()
+    ):
+        return jsonify({"error": "This stopwatch is no longer active."}), 409
+    start = session.start_time.replace(microsecond=0)
+    end = datetime.utcnow().replace(microsecond=0)
+    if overlaps_saved_log(start, end):
+        return jsonify({"error": "Another activity already covers this time."}), 409
+    log_entry = Log(
+        color=session.color, activity=session.activity, timestamp=end,
+        duration=max(0, int((end - start).total_seconds())),
+    )
     db.session.add(log_entry)
-    db.session.commit()
-
-    # Delete the active session
-    TimerSession.query.delete()
+    db.session.delete(session)
     db.session.commit()
 
     return jsonify({"success": True, "log_id": log_entry.id})
