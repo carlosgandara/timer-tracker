@@ -3,20 +3,25 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Color Tracker</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
     <nav class="nav">
         <a href="/" class="brand">🎨 Color Tracker</a>
+        {% if g.user_id %}
         <div class="nav-links">
             <a href="/">Timer</a>
             <a href="/dashboard">Dashboard</a>
             <a href="/settings">Settings</a>
-            {% if config.SQLALCHEMY_DATABASE_URI.split(':', 1)[0].split('+', 1)[0] == 'sqlite' %}
-                <a href="{{ url_for('export_database') }}">Export Database</a>
-            {% endif %}
+            <a href="{{ url_for('export_database') }}">Export Database</a>
+            <form method="post" action="{{ url_for('auth.logout') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit">Sign out</button>
+            </form>
         </div>
+        {% endif %}
     </nav>
     <main>
         {% block content %}{% endblock %}

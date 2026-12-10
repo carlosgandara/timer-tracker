@@ -1,0 +1,162 @@
+"""Integration tests. PostgreSQL requires a new, empty loopback test database."""
+
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from datetime import datetime, timedelta
+import os
+from pathlib import Path
+import sqlite3
+import tempfile
+from threading import Barrier
+import unittest
+from unittest.mock import patch
+
+from sqlalchemy import create_engine, inspect
+from sqlalchemy.engine import make_url
+
+
+test_directory = tempfile.TemporaryDirectory()
+test_url = os.getenv("TIMER_TRACKER_TEST_DATABASE_URL")
+if test_url:
+    url = make_url(test_url)
+    if (url.get_backend_name() != "postgresql" or url.host not in {"localhost", "127.0.0.1", "::1"}
+            or not (url.database or "").startswith("timer_tracker_test")):
+        raise RuntimeError("Use a disposable loopback PostgreSQL database named timer_tracker_test*.")
+    engine = create_engine(test_url)
+    try:
+        if inspect(engine).get_table_names():
+            raise RuntimeError("The PostgreSQL test database must be empty.")
+    finally:
+        engine.dispose()
+else:
+    test_url = "sqlite:///" + (Path(test_directory.name) / "test.db").as_posix()
+
+os.environ.update({
+    "DATABASE_URL": test_url, "INITIALIZE_DATABASE": "1", "REQUIRE_EXISTING_DATABASE": "0",
+    "SECRET_KEY": "test-session-secret-for-local-tests-only",
+    "JWT_SECRET_KEY": "test-jwt-secret-for-local-tests-only",
+    "BASE_URL": "http://127.0.0.1:5000", "COOKIE_SECURE": "0",
+})
+
+from app import app
+from auth import digest
+from models import AccountToken, Countdown, Log, User, db
+
+
+def submit(client, path, data=None, *, as_json=False):
+    with client.session_transaction() as session:
+        csrf = session["csrf_token"]
+    payload = {"json": data or {}} if as_json else {"data": data or {}}
+    return client.post(path, headers={"X-CSRF-Token": csrf}, **payload)
+
+
+class AccountWorkflowTest(unittest.TestCase):
+    def sign_in(self, client, email, password="Password123!"):
+        client.get("/login")
+        self.assertEqual(submit(client, "/login", {"email": email, "password": password}).status_code, 303)
+        self.assertEqual(client.get("/").status_code, 200)
+
+    def register(self, client, email):
+        client.get("/register")
+        with patch("auth.send_email") as email_service:
+            payload = {"email": email, "password": "Password123!"}
+            self.assertEqual(submit(client, "/register", payload).status_code, 200)
+            raw = email_service.call_args.args[-1]
+        self.assertEqual(submit(client, "/login", payload).status_code, 401)
+        with app.app_context():
+            user = User.query.filter_by(email=email).one()
+            db.session.add(AccountToken(
+                digest=digest("expired-verification"), user_id=user.id, purpose="verify",
+                expires_at=datetime.utcnow() - timedelta(seconds=1),
+            ))
+            db.session.commit()
+        self.assertEqual(submit(client, "/verify-email?token=expired-verification").status_code, 400)
+        with app.app_context():
+            db.session.delete(db.session.get(AccountToken, digest("expired-verification")))
+            db.session.commit()
+        link = "/verify-email?token=" + raw
+        self.assertEqual(client.get(link).status_code, 200)
+        self.assertEqual(submit(client, link).status_code, 200)
+        self.assertEqual(submit(client, link).status_code, 400)
+        self.sign_in(client, email)
+
+    def test_private_accounts_and_one_cross_device_timer(self):
+        anonymous, first, same, second = [app.test_client() for _ in range(4)]
+        self.assertEqual(anonymous.get("/health").status_code, 200)
+        self.assertEqual(anonymous.get("/export-database").status_code, 303)
+        self.assertEqual(anonymous.get("/active-timer").status_code, 401)
+        self.assertEqual(anonymous.post("/register", data={}).status_code, 400)
+        self.register(first, "first@example.test")
+        self.sign_in(same, "first@example.test")
+        self.register(second, "second@example.test")
+
+        barrier = Barrier(2)
+        def start(client):
+            barrier.wait(timeout=5)
+            return submit(client, "/start", {"color": "blue"}, as_json=True)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = tuple(executor.map(start, (first, same)))
+        self.assertEqual(sorted(result.status_code for result in results), [200, 409])
+        identity = next(result.json["start_time"] for result in results if result.status_code == 200)
+        self.assertEqual(same.get("/active-timer").json["start_time"], identity)
+        self.assertEqual(second.get("/active-timer").json, {"active": False, "busy": True})
+        self.assertEqual(submit(second, "/start", {"color": "red", "minutes": 1}, as_json=True).status_code, 409)
+        stop = {"color": "blue", "start_time": identity}
+        self.assertEqual(submit(second, "/stop", stop, as_json=True).status_code, 409)
+        self.assertEqual(submit(same, "/stop", stop, as_json=True).status_code, 200)
+        self.assertEqual(submit(first, "/stop", stop, as_json=True).status_code, 409)
+        with app.app_context():
+            owner = User.query.filter_by(email="first@example.test").one()
+            log_id = Log.query.filter_by(owner_id=owner.id).one().id
+        self.assertEqual(submit(second, f"/dashboard/logs/{log_id}/delete").status_code, 303)
+
+        countdown = submit(second, "/start", {"color": "red", "minutes": 1}, as_json=True)
+        self.assertEqual(countdown.status_code, 200)
+        self.assertEqual(first.get("/active-timer").json, {"active": False, "busy": True})
+        with app.app_context():
+            active = Countdown.query.one()
+            active.end_time = datetime.utcnow() - timedelta(seconds=1)
+            active.start_time = active.end_time - timedelta(minutes=1)
+            db.session.commit()
+        self.assertEqual(first.get("/active-timer").json, {"active": False})
+
+        backup = first.get("/export-database")
+        self.assertEqual(backup.status_code, 200)
+        with closing(sqlite3.connect(":memory:")) as snapshot:
+            snapshot.deserialize(backup.data)
+            self.assertEqual(snapshot.execute("PRAGMA integrity_check").fetchone(), ("ok",))
+            self.assertEqual(snapshot.execute("SELECT activity FROM logs").fetchall(), [("Work",)])
+            self.assertEqual(snapshot.execute("SELECT name FROM sqlite_master WHERE name='users'").fetchall(), [])
+
+        third = app.test_client()
+        self.register(third, "import@example.test")
+        path = Path(test_directory.name) / "backup.db"
+        path.write_bytes(backup.data)
+        runner = app.test_cli_runner()
+        args = ["import-tracker", str(path), "--email", "import@example.test"]
+        result = runner.invoke(args=args)
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertIn("already been imported", runner.invoke(args=args).output)
+
+        first.delete_cookie("access_token")
+        old_refresh = first.get_cookie("refresh_token").value
+        self.assertEqual(first.get("/").status_code, 200)
+        self.assertNotEqual(first.get_cookie("refresh_token").value, old_refresh)
+        anonymous.set_cookie("refresh_token", old_refresh)
+        self.assertEqual(anonymous.get("/").status_code, 303)
+        with patch("auth.send_email") as email_service:
+            submit(first, "/forgot-password", {"email": "first@example.test"})
+            reset_path = "/reset-password?token=" + email_service.call_args.args[-1]
+        self.assertEqual(submit(first, reset_path, {"password": "Changed123!"}).status_code, 200)
+        self.assertEqual(same.get("/").status_code, 303)
+        self.assertEqual(submit(first, reset_path, {"password": "Changed123!"}).status_code, 400)
+        self.sign_in(first, "first@example.test", "Changed123!")
+        self.assertEqual(submit(first, "/logout").status_code, 303)
+        self.assertEqual(first.get("/").status_code, 303)
+
+    @classmethod
+    def tearDownClass(cls):
+        with app.app_context():
+            db.session.remove()
+            db.engine.dispose()
+        test_directory.cleanup()

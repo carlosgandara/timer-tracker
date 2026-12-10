@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container">
+    <h1>{{ mode }}</h1>
+    {% if message %}<p role="status">{{ message }}</p>{% endif %}
+    {% set actions = {'Register':'auth.register', 'Sign in':'auth.login', 'Forgot password':'auth.forgot_password',
+                      'Reset password':'auth.reset_password', 'Verify email':'auth.verify_email'} %}
+    <form class="account-form" method="post" action="{{ url_for(actions[mode], token=request.args.get('token')) if mode in ('Reset password', 'Verify email') else url_for(actions[mode]) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if mode in ('Register', 'Sign in', 'Forgot password') %}
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" autocomplete="email" maxlength="254" required>
+        {% endif %}
+        {% if mode in ('Register', 'Sign in', 'Reset password') %}
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="{{ 'current-password' if mode == 'Sign in' else 'new-password' }}" required>
+        {% endif %}
+        <button type="submit" class="countdown-start">{{ 'Send reset link' if mode == 'Forgot password' else mode }}</button>
+    </form>
+    <div class="account-links">
+        {% if mode != 'Sign in' %}<a href="{{ url_for('auth.login') }}">Sign in</a>{% endif %}
+        {% if mode != 'Register' %}<a href="{{ url_for('auth.register') }}">Register</a>{% endif %}
+        {% if mode != 'Forgot password' %}<a href="{{ url_for('auth.forgot_password') }}">Forgot password?</a>{% endif %}
+    </div>
+</div>
+{% endblock %}

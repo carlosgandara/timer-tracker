@@ -1,0 +1,331 @@
+"""Adapted from carlosgandara/python-flask-jwt-auth (76cc638)."""
+
+from datetime import datetime, timedelta
+from hashlib import sha256
+from hmac import compare_digest
+import json
+import re
+from secrets import token_urlsafe
+from time import time
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+from uuid import uuid4
+
+import bcrypt
+import jwt
+from flask import (
+    Blueprint, abort, current_app, g, jsonify, redirect, render_template,
+    request, session, url_for,
+)
+from sqlalchemy import text
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
+from models import AccountToken, AuthAttempt, ColorMap, LoginSession, User, db
+
+
+auth = Blueprint("auth", __name__)
+ACCESS_AGE = timedelta(minutes=5)
+REFRESH_AGE = timedelta(days=30)
+DEFAULT_ACTIVITIES = (
+    ("blue", "#4f8cf7", "Work"), ("green", "#38a169", "Rest"),
+    ("red", "#e53e3e", "Exercise"), ("yellow", "#ecc94b", "Social"),
+    ("purple", "#9f7aea", "Creative"), ("orange", "#ed8936", "Meal"),
+    ("white", "#e2e8f0", "Neutral"), ("black", "#2d3748", "Sleep"),
+)
+
+
+def utcnow():
+    return datetime.utcnow()
+
+
+def digest(value):
+    return sha256(value.encode()).hexdigest()
+
+
+def csrf_token():
+    if "csrf_token" not in session:
+        session["csrf_token"] = token_urlsafe(32)
+    return session["csrf_token"]
+
+
+def sign_access(login):
+    return jwt.encode(
+        {"sub": str(login.user_id), "sid": login.id, "exp": utcnow() + ACCESS_AGE},
+        current_app.config["JWT_SECRET_KEY"], algorithm="HS256",
+    )
+
+
+def set_auth_cookies(response, tokens):
+    secure = current_app.config["COOKIE_SECURE"]
+    for name, value, age in zip(("access_token", "refresh_token"), tokens, (ACCESS_AGE, REFRESH_AGE)):
+        response.set_cookie(
+            name, value, max_age=int(age.total_seconds()), httponly=True,
+            secure=secure, samesite="Lax", path="/",
+        )
+    return response
+
+
+def get_login():
+    token = request.cookies.get("access_token", "")
+    try:
+        payload = jwt.decode(
+            token, current_app.config["JWT_SECRET_KEY"], algorithms=["HS256"],
+            options={"require": ["sub", "sid", "exp"]},
+        )
+    except jwt.InvalidTokenError:
+        payload = None
+    now = utcnow()
+    if payload:
+        login = db.session.get(LoginSession, payload["sid"])
+        if login and str(login.user_id) == payload["sub"] and login.expires_at > now:
+            return login
+
+    refresh = request.cookies.get("refresh_token", "")
+    session_id, separator, secret = refresh.partition(".")
+    if not separator or len(session_id) != 32 or len(secret) > 64:
+        return None
+    new_secret = token_urlsafe(32)
+    updated = LoginSession.query.filter(
+        LoginSession.id == session_id, LoginSession.refresh_digest == digest(secret),
+        LoginSession.expires_at > now,
+    ).update({"refresh_digest": digest(new_secret)})
+    if not updated:
+        db.session.rollback()
+        return None
+    login = db.session.get(LoginSession, session_id)
+    g.rotated_tokens = (sign_access(login), f"{login.id}.{new_secret}")
+    db.session.commit()
+    return login
+
+
+def install_auth(app):
+    app.register_blueprint(auth)
+    app.jinja_env.globals["csrf_token"] = csrf_token
+
+    @app.before_request
+    def authenticate_request():
+        if request.method == "POST":
+            supplied = request.headers.get("X-CSRF-Token", "") or request.form.get("csrf_token", "")
+            expected = session.get("csrf_token", "")
+            if not expected or not compare_digest(supplied.encode(), expected.encode()):
+                abort(400, "Invalid form token. Reload the page and try again.")
+        if not request.endpoint or request.endpoint == "static" or request.endpoint.startswith("auth."):
+            return None
+        login = get_login()
+        if login:
+            g.user_id = login.user_id
+            return None
+        if request.is_json or request.endpoint in {"active_timer", "get_logs_by_date"}:
+            return jsonify(error="Sign in to continue."), 401
+        return redirect(url_for("auth.login"), code=303)
+
+    @app.after_request
+    def apply_auth_headers(response):
+        if g.get("rotated_tokens") and not g.get("signed_out"):
+            set_auth_cookies(response, g.rotated_tokens)
+        if request.endpoint and request.endpoint != "static":
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["Referrer-Policy"] = "no-referrer"
+        return response
+
+
+def throttle():
+    key = digest(f"{request.endpoint}:{request.remote_addr}")
+    window = int(time() // 900)
+    insert = postgres_insert if db.engine.dialect.name == "postgresql" else sqlite_insert
+    attempt = insert(AuthAttempt).values(key=key, window=window, count=1)
+    count = db.session.execute(attempt.on_conflict_do_update(
+        index_elements=["key"],
+        set_={
+            "window": window,
+            "count": db.case((AuthAttempt.window == window, AuthAttempt.count + 1), else_=1),
+        },
+    ).returning(AuthAttempt.count)).scalar_one()
+    AuthAttempt.query.filter(AuthAttempt.window < window - 1).delete()
+    db.session.commit()
+    if count > 20:
+        abort(429, "Too many attempts. Try again in 15 minutes.")
+
+
+def send_email(email, subject, message, endpoint, token):
+    if not current_app.config["BREVO_API_KEY"] or not current_app.config["EMAIL_FROM"]:
+        raise ValueError("Email delivery is not configured.")
+    link = current_app.config["BASE_URL"] + url_for(endpoint) + "?" + urlencode({"token": token})
+    payload = json.dumps({
+        "sender": {"email": current_app.config["EMAIL_FROM"], "name": "Timer Tracker"},
+        "to": [{"email": email}], "subject": subject, "textContent": f"{message}\n\n{link}",
+    }).encode()
+    req = Request(
+        "https://api.brevo.com/v3/smtp/email", data=payload,
+        headers={"api-key": current_app.config["BREVO_API_KEY"], "Content-Type": "application/json"},
+    )
+    with urlopen(req, timeout=10):
+        pass
+
+
+def email_token(user, purpose, age, subject, message, endpoint):
+    AccountToken.query.filter_by(user_id=user.id, purpose=purpose).delete()
+    raw = token_urlsafe(32)
+    db.session.add(AccountToken(digest=digest(raw), user_id=user.id, purpose=purpose, expires_at=utcnow() + age))
+    email = user.email
+    db.session.commit()
+    try:
+        send_email(email, subject, message, endpoint, raw)
+    except (OSError, ValueError):
+        current_app.logger.warning("Could not send a Timer Tracker account email.")
+        return False
+    return True
+
+
+def render_form(mode, message=None, status=200):
+    return render_template("account.html", mode=mode, message=message), status
+
+
+def password_error(password):
+    if len(password) < 8 or len(password.encode()) > 72:
+        return "Use at least 8 characters and at most 72 UTF-8 bytes."
+    if not any(c.isupper() for c in password) or not any(c.isdigit() for c in password):
+        return "Include an uppercase letter and a number."
+    if not any(c in "!@#$%^&*()_-+=<>?/" for c in password):
+        return "Include a special character, such as ! or #."
+    return None
+
+
+@auth.route("/register", methods=["GET", "POST"])
+def register():
+    if request.method == "GET":
+        return render_form("Register")
+    throttle()
+    email = request.form.get("email", "").strip().lower()
+    password = request.form.get("password", "")
+    error = password_error(password)
+    if len(email) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        error = "Enter a valid email address."
+    if error:
+        return render_form("Register", error, 400)
+    password_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+    insert = postgres_insert if db.engine.dialect.name == "postgresql" else sqlite_insert
+    record = insert(User).values(email=email, password_hash=password_hash, verified=False)
+    user_id = db.session.execute(record.on_conflict_do_update(
+        index_elements=["email"], set_={"password_hash": password_hash},
+        where=User.verified.is_(False),
+    ).returning(User.id)).scalar_one_or_none()
+    if user_id is not None:
+        user = db.session.get(User, user_id)
+        if not email_token(user, "verify", timedelta(days=1), "Verify your email",
+                           "Open this link to verify your Timer Tracker account:", "auth.verify_email"):
+            return render_form("Register", "Email delivery failed. Submit the form again to retry.", 503)
+    return render_form("Sign in", "Check your email for the verification link, then sign in.")
+
+
+def consume_token(raw, purpose):
+    if db.engine.dialect.name == "sqlite":
+        db.session.execute(text("BEGIN IMMEDIATE"))
+    token_digest = digest(raw)
+    if db.engine.dialect.name == "postgresql":
+        user_id = db.session.execute(db.select(AccountToken.user_id).where(
+            AccountToken.digest == token_digest, AccountToken.purpose == purpose,
+        )).scalar_one_or_none()
+        if user_id is None:
+            return None
+        db.session.execute(db.select(User.id).where(User.id == user_id).with_for_update()).scalar_one()
+    return db.session.execute(db.delete(AccountToken).where(
+        AccountToken.digest == token_digest, AccountToken.purpose == purpose,
+        AccountToken.expires_at > utcnow(),
+    ).returning(AccountToken.user_id)).scalar_one_or_none()
+
+
+@auth.route("/verify-email", methods=["GET", "POST"])
+def verify_email():
+    if request.method == "GET":
+        return render_form("Verify email")
+    user_id = consume_token(request.args.get("token", ""), "verify")
+    if user_id is None:
+        return render_form("Register", "This verification link is invalid or expired. Register again to request a new one.", 400)
+    user = db.session.get(User, user_id)
+    user.verified = True
+    db.session.add_all(
+        ColorMap(owner_id=user.id, color=color, hex_code=hex_code, activity=activity, is_gradient=False)
+        for color, hex_code, activity in DEFAULT_ACTIVITIES
+    )
+    db.session.commit()
+    return render_form("Sign in", "Email verified. You can sign in.")
+
+
+@auth.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "GET":
+        return render_form("Sign in")
+    throttle()
+    if db.engine.dialect.name == "sqlite":
+        db.session.execute(text("BEGIN IMMEDIATE"))
+    user = User.query.filter_by(
+        email=request.form.get("email", "").strip().lower(),
+    ).with_for_update().first()
+    password = request.form.get("password", "").encode()
+    if not user or len(password) > 72 or not bcrypt.checkpw(password, user.password_hash.encode()) or not user.verified:
+        return render_form("Sign in", "Check your email and password, and verify your email before signing in.", 401)
+    secret = token_urlsafe(32)
+    login_session = LoginSession(
+        id=uuid4().hex, user_id=user.id, refresh_digest=digest(secret), expires_at=utcnow() + REFRESH_AGE,
+    )
+    db.session.add(login_session)
+    db.session.commit()
+    session.clear()
+    return set_auth_cookies(redirect(url_for("index"), code=303),
+                            (sign_access(login_session), f"{login_session.id}.{secret}"))
+
+
+@auth.post("/logout")
+def logout():
+    login = get_login()
+    if login:
+        db.session.delete(login)
+        db.session.commit()
+    session.clear()
+    g.signed_out = True
+    response = redirect(url_for("auth.login"), code=303)
+    for name in ("access_token", "refresh_token"):
+        response.delete_cookie(name, secure=current_app.config["COOKIE_SECURE"], httponly=True, samesite="Lax")
+    return response
+
+
+@auth.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password():
+    if request.method == "POST":
+        throttle()
+        if db.engine.dialect.name == "sqlite":
+            db.session.execute(text("BEGIN IMMEDIATE"))
+        user = User.query.filter_by(
+            email=request.form.get("email", "").strip().lower(), verified=True,
+        ).with_for_update().first()
+        if user:
+            email_token(user, "reset", timedelta(minutes=15), "Reset your password",
+                        "Open this link to choose a new password:", "auth.reset_password")
+        return render_form("Sign in", "If the account exists, check your email for a reset link.")
+    return render_form("Forgot password")
+
+
+@auth.route("/reset-password", methods=["GET", "POST"])
+def reset_password():
+    if request.method == "GET":
+        return render_form("Reset password")
+    throttle()
+    password = request.form.get("password", "")
+    if error := password_error(password):
+        return render_form("Reset password", error, 400)
+    user_id = consume_token(request.args.get("token", ""), "reset")
+    if user_id is None:
+        return render_form("Forgot password", "This reset link is invalid or expired. Request another one.", 400)
+    user = db.session.get(User, user_id)
+    user.password_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+    LoginSession.query.filter_by(user_id=user_id).delete()
+    db.session.commit()
+    return render_form("Sign in", "Password updated. Sign in with your new password.")
+
+
+@auth.get("/health")
+def health():
+    db.session.execute(db.select(User.id).limit(1))
+    return jsonify(status="ok")

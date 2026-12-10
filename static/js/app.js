@@ -13,6 +13,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const stop = document.getElementById('stop-btn');
     const modeButton = document.getElementById('timer-mode');
     const heading = document.getElementById('timer-heading');
+    const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
     let countdownMode = false;
     let selectedColor;
     let pointerStart;
@@ -22,16 +23,21 @@ document.addEventListener('DOMContentLoaded', () => {
     let busy = false;
     let ready = false;
     let pendingSave;
+    let occupied = false;
 
     async function request(path, data) {
         const options = data && {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
             body: JSON.stringify(data)
         };
         const response = await fetch(path, options);
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'Request failed.');
+        if (response.status === 401) {
+            window.location.assign('/login');
+            throw new Error('Sign in to continue.');
+        }
+        const result = await response.json().catch(() => null);
+        if (!response.ok || !result) throw new Error(result?.error || 'Request failed. Reload and try again.');
         return result;
     }
 
@@ -79,7 +85,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     colorGrid.querySelectorAll('.color-square').forEach(square => {
         square.addEventListener('click', () => {
-            if (!ready || busy || session) return;
+            if (!ready || busy || session || occupied) return;
             selectedColor = square.dataset.color;
             if (!countdownMode) {
                 startSession({ color: selectedColor });
@@ -120,7 +126,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     setup.addEventListener('submit', event => {
         event.preventDefault();
-        if (!countdownMode || setup.hidden || busy || session) return;
+        if (!countdownMode || setup.hidden || busy || session || occupied) return;
         enableChime();
         startSession({ color: selectedColor, minutes: Number(minutes.value) });
     });
@@ -143,6 +149,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function showTimer(data) {
+        clearInterval(interval);
         session = { elapsed_seconds: 0, ...data, receivedAt: Date.now() };
         selectMode(Boolean(data.token));
         modeButton.hidden = true;
@@ -153,6 +160,14 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('current-activity').textContent = data.activity || data.color;
         interval = setInterval(updateTimer, 200);
         updateTimer();
+    }
+
+    function showSelection() {
+        clearInterval(interval);
+        session = pendingSave = null;
+        timer.hidden = true;
+        colorGrid.hidden = false;
+        modeButton.hidden = false;
     }
 
     function updateTimer() {
@@ -193,12 +208,15 @@ document.addEventListener('DOMContentLoaded', () => {
         status.textContent = 'Saving…';
         try {
             await request('/stop', pendingSave);
-            session = pendingSave = null;
-            timer.hidden = true;
-            colorGrid.hidden = false;
-            modeButton.hidden = false;
+            showSelection();
             status.textContent = 'Saved to the dashboard.';
         } catch (error) {
+            const current = await request('/active-timer').catch(() => null);
+            if (current && !current.active) {
+                showSelection();
+                status.textContent = 'The timer has already stopped.';
+                return;
+            }
             status.textContent = error.message + ' Tap Retry Save.';
             stop.textContent = 'Retry Save';
             return;
@@ -212,13 +230,38 @@ document.addEventListener('DOMContentLoaded', () => {
         enableChime();
         saveTimer();
     });
-    document.addEventListener('visibilitychange', updateTimer);
+    async function syncTimer() {
+        if (busy || document.hidden) return;
+        const previousSession = session;
+        try {
+            const current = await request('/active-timer');
+            if (busy || session !== previousSession) return;
+            const wasOccupied = occupied;
+            occupied = Boolean(current.busy);
+            if (current.active && (!session || current.token !== session.token ||
+                current.start_time !== session.start_time)) {
+                pendingSave = null;
+                showTimer(current);
+            } else if (!current.active && session) {
+                showSelection();
+                status.textContent = 'The timer has stopped.';
+            }
+            if (occupied) status.textContent = 'A timer is already running.';
+            else if (wasOccupied && !current.active) status.textContent = '';
+            ready = true;
+        } catch {
+            if (!ready) status.textContent = 'Could not check the timer.';
+        }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+        updateTimer();
+        syncTimer();
+    });
     document.addEventListener('pointerdown', () => {
         if (session?.token) enableChime();
     });
 
-    request('/active-timer')
-        .then(data => { if (data.active) showTimer(data); })
-        .catch(() => { status.textContent = 'Could not check the timer.'; })
-        .finally(() => { ready = true; });
+    syncTimer();
+    setInterval(syncTimer, 5000);
 });

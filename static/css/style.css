@@ -3,6 +3,13 @@ body { font-family: Arial, sans-serif; background: #f0f2f5; color: #1a2332; }
 .nav { background: white; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; }
 .nav a { text-decoration: none; color: #1a2332; font-weight: 500; margin-left: 1rem; }
 .nav a:hover { color: #4f8cf7; }
+.nav-links { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+.nav-links a { margin-left: 0; }
+.nav-links button { border: 0; background: none; color: #1a2332; font: inherit; cursor: pointer; }
+.account-form { display: grid; gap: 0.65rem; max-width: 25rem; }
+.account-form input { padding: 0.65rem; border: 1px solid #a0aec0; border-radius: 8px; font: inherit; }
+.account-form button { justify-self: start; }
+.account-links { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 1rem; }
 .brand { font-weight: 700; font-size: 1.3rem; }
 
 .container { max-width: 800px; margin: 2rem auto; padding: 0 1rem; }

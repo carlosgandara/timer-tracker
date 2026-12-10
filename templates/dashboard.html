@@ -33,6 +33,7 @@
                 <details class="gap-entry">
                     <summary aria-label="Add a missing entry for {{ day_data.date }}" title="Add a missing entry">+</summary>
                     <form method="POST" action="{{ url_for('add_dashboard_log', offset=offset) }}" class="gap-form">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <input type="hidden" name="date" value="{{ day_key }}">
                         <label>
                             Open time
@@ -84,6 +85,7 @@
                         <form method="POST"
                               action="{{ url_for('delete_dashboard_log', log_id=log.id, week=selected_week, year=selected_year, offset=offset) }}"
                               onsubmit="return confirm('Remove this entire timer log from the dashboard?');">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <button type="submit" class="log-delete" aria-label="Remove {{ log.activity }} entry at {{ log.time }}" title="Remove entry">×</button>
                         </form>
                     </div>

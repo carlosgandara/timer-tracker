@@ -18,6 +18,7 @@
     <div class="add-section">
         <h3>➕ New Task</h3>
         <form method="POST" class="add-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="action" value="add">
             <div class="add-row">
                 <input type="text" name="activity" placeholder="Task name (e.g., Yoga)" required id="new-activity">
@@ -36,6 +37,7 @@
         {% for color in colors %}
         <div class="task-row">
             <form method="POST" class="edit-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="action" value="edit">
                 <input type="hidden" name="color_id" value="{{ color.id }}">
                 <div class="edit-row">
@@ -46,6 +48,7 @@
                 </div>
             </form>
             <form method="POST" class="delete-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="action" value="delete">
                 <input type="hidden" name="color_id" value="{{ color.id }}">
                 <button type="submit" class="btn-delete" onclick="return confirm('Delete {{ color.activity }}?');">🗑️</button>

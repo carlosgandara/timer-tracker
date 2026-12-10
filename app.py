@@ -1,20 +1,34 @@
-from flask import Flask, abort, render_template, request, jsonify, redirect, url_for, flash, send_file
+from flask import Flask, g, render_template, request, jsonify, redirect, url_for, flash, send_file
 from config import Config
 from models import db, Log, ColorMap, TimerSession, Countdown
+from auth import install_auth
+from tracker_backup import export_tracker, import_tracker
+import click
 from pathlib import Path
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import SQLAlchemyError
 from uuid import uuid4
 from datetime import datetime, timedelta
 from collections import defaultdict
-from contextlib import closing
 from io import BytesIO
-import sqlite3
+from urllib.parse import urlsplit
 
 app = Flask(__name__)
 app.config.from_object(Config)
+for key in ("SECRET_KEY", "JWT_SECRET_KEY"):
+    if len((app.config[key] or "").encode()) < 32:
+        raise RuntimeError(f"{key} must contain at least 32 bytes.")
+base_url = urlsplit(app.config["BASE_URL"])
+if not base_url.hostname or base_url.scheme not in {"http", "https"}:
+    raise RuntimeError("Set BASE_URL to the app's public URL.")
+if app.config["COOKIE_SECURE"] and base_url.scheme != "https":
+    raise RuntimeError("Secure cookies require an HTTPS BASE_URL.")
+if not app.config["COOKIE_SECURE"] and base_url.hostname not in {"localhost", "127.0.0.1", "::1"}:
+    raise RuntimeError("Insecure cookies are supported only for local development.")
+app.config.update(SESSION_COOKIE_SECURE=app.config["COOKIE_SECURE"], SESSION_COOKIE_SAMESITE="Lax")
 
 db.init_app(app)
+install_auth(app)
 
 with app.app_context():
     require_existing_database = app.config["REQUIRE_EXISTING_DATABASE"]
@@ -25,51 +39,52 @@ with app.app_context():
         if database_url.get_backend_name() == "sqlite":
             if not database_url.database or not Path(database_url.database).is_file():
                 raise RuntimeError("The configured SQLite database file is missing.")
-        try:
-            existing_tables = set(inspect(db.engine).get_table_names())
-        except SQLAlchemyError:
-            raise RuntimeError("The configured database could not be opened.") from None
-        required_tables = {Log.__tablename__, ColorMap.__tablename__, TimerSession.__tablename__}
-        if not required_tables.issubset(existing_tables):
-            raise RuntimeError("The configured database is missing Timer Tracker tables.")
-
-    db.create_all()
-    if not require_existing_database and ColorMap.query.count() == 0:
-        defaults = [
-            ("blue", "#4f8cf7", "Work", False),
-            ("green", "#38a169", "Rest", False),
-            ("red", "#e53e3e", "Exercise", False),
-            ("yellow", "#ecc94b", "Social", False),
-            ("purple", "#9f7aea", "Creative", False),
-            ("orange", "#ed8936", "Meal", False),
-            ("white", "#e2e8f0", "Neutral", False),
-            ("black", "#2d3748", "Sleep", False),
-        ]
-        for color, hex_code, activity, is_gradient in defaults:
-            db.session.add(ColorMap(
-                color=color,
-                hex_code=hex_code,
-                activity=activity,
-                is_gradient=is_gradient
-            ))
-        db.session.commit()
+    try:
+        inspector = inspect(db.engine)
+        existing_tables = set(inspector.get_table_names())
+        for table in db.metadata.tables.values():
+            if table.name in existing_tables:
+                columns = {column["name"] for column in inspector.get_columns(table.name)}
+                if not set(table.columns.keys()).issubset(columns):
+                    raise RuntimeError("The database uses a different schema. Import its records into a new account database.")
+    except SQLAlchemyError:
+        raise RuntimeError("The configured database could not be opened.") from None
+    if not set(db.metadata.tables).issubset(existing_tables):
+        if require_existing_database or not app.config["INITIALIZE_DATABASE"] or existing_tables:
+            raise RuntimeError("Initialize a new, empty Timer Tracker database before starting.")
+        db.create_all()
 
 # ---------- Routes ----------
 
+def owned(model):
+    return model.query.filter_by(owner_id=g.user_id)
+
+
+@app.cli.command("import-tracker")
+@click.argument("snapshot", type=click.Path(exists=True, dir_okay=False))
+@click.option("--email", required=True, help="Verified destination account.")
+def import_tracker_command(snapshot, email):
+    try:
+        counts = import_tracker(snapshot, email)
+    except (OSError, ValueError, SQLAlchemyError) as error:
+        db.session.rollback()
+        if isinstance(error, SQLAlchemyError):
+            raise click.ClickException("Database import failed. No rows were committed.") from None
+        raise click.ClickException(str(error)) from None
+    click.echo(str(counts) if counts is not None else "This snapshot has already been imported.")
+
+
 @app.route("/")
 def index():
-    colors = ColorMap.query.all()
+    colors = owned(ColorMap).all()
     return render_template("index.html", colors=colors)
 
 
 @app.get("/export-database")
 def export_database():
-    if db.engine.url.get_backend_name() != "sqlite":
-        abort(404)
-
-    with closing(db.engine.raw_connection()) as source, closing(sqlite3.connect(":memory:")) as snapshot:
-        source.driver_connection.backup(snapshot)
-        data = snapshot.serialize()
+    lock_activity_writes()
+    data = export_tracker(g.user_id)
+    db.session.commit()
 
     response = send_file(
         BytesIO(data), mimetype="application/vnd.sqlite3",
@@ -96,10 +111,10 @@ def log():
     if overlaps_saved_log(start, end) or overlaps_active_timer(start, end):
         return jsonify({"error": "Another activity already covers this time."}), 409
 
-    color_map = ColorMap.query.filter_by(color=color).first()
+    color_map = owned(ColorMap).filter_by(color=color).first()
     activity = color_map.activity if color_map else color
 
-    log_entry = Log(color=color, activity=activity, duration=duration, timestamp=end)
+    log_entry = Log(owner_id=g.user_id, color=color, activity=activity, duration=duration, timestamp=end)
     db.session.add(log_entry)
     db.session.commit()
 
@@ -120,10 +135,11 @@ def lock_activity_writes():
         db.session.execute(text("LOCK TABLE logs IN SHARE ROW EXCLUSIVE MODE"))
 
 
-def overlaps_saved_log(start, end):
+def overlaps_saved_log(start, end, owner_id=None):
     if start >= end:
         return False
-    logs = Log.query.filter(Log.timestamp > start, Log.duration > 0)
+    logs = Log.query.filter(Log.owner_id == (owner_id if owner_id is not None else g.user_id),
+                            Log.timestamp > start, Log.duration > 0)
     return any(
         log_start < end and log_end > start
         for log_start, log_end in map(log_bounds, logs)
@@ -131,8 +147,8 @@ def overlaps_saved_log(start, end):
 
 
 def overlaps_active_timer(start, end):
-    stopwatch = TimerSession.query.first()
-    countdown = Countdown.query.first()
+    stopwatch = owned(TimerSession).first()
+    countdown = owned(Countdown).first()
     return bool(
         (stopwatch and end > stopwatch.start_time.replace(microsecond=0))
         or (countdown and start < countdown.end_time.replace(microsecond=0)
@@ -184,7 +200,7 @@ def dashboard():
         monday_utc = monday_local + offset_delta
 
     # Logs can end after this week and still contribute time to it.
-    logs = Log.query.filter(Log.timestamp >= monday_utc).order_by(Log.timestamp.asc()).all()
+    logs = owned(Log).filter(Log.timestamp >= monday_utc).order_by(Log.timestamp.asc()).all()
 
     days_data = {}
     for i in range(7):
@@ -197,7 +213,7 @@ def dashboard():
         }
 
     summary = defaultdict(int)
-    color_maps = {color_map.color: color_map for color_map in ColorMap.query.all()}
+    color_maps = {color_map.color: color_map for color_map in owned(ColorMap).all()}
     for log in logs:
         start_utc, end_utc = log_bounds(log)
         start, end = start_utc - offset_delta, end_utc - offset_delta
@@ -294,11 +310,12 @@ def add_dashboard_log():
     year, week, _ = day.isocalendar()
     target = {"year": year, "week": week, "offset": offset}
     lock_activity_writes()
-    activity = ColorMap.query.filter_by(color=request.form.get("color")).first()
+    activity = owned(ColorMap).filter_by(color=request.form.get("color")).first()
     if not activity or overlaps_saved_log(start_utc, end_utc) or overlaps_active_timer(start_utc, end_utc):
         return redirect(url_for("dashboard", **target, gap_error=1), code=303)
 
     db.session.add(Log(
+        owner_id=g.user_id,
         color=activity.color,
         activity=activity.activity,
         duration=int((end_utc - start_utc).total_seconds()),
@@ -310,7 +327,8 @@ def add_dashboard_log():
 
 @app.post("/dashboard/logs/<int:log_id>/delete")
 def delete_dashboard_log(log_id):
-    Log.query.filter_by(id=log_id).delete()
+    lock_activity_writes()
+    owned(Log).filter_by(id=log_id).delete()
     db.session.commit()
     return redirect(url_for(
         "dashboard",
@@ -323,6 +341,7 @@ def delete_dashboard_log(log_id):
 @app.route("/settings", methods=["GET", "POST"])
 def settings():
     if request.method == "POST":
+        lock_activity_writes()
         action = request.form.get("action")
         
         if action == "add":
@@ -332,14 +351,15 @@ def settings():
             is_gradient = request.form.get("is_gradient") == "on"
             
             if color and hex_code and activity:
-                existing_activity = ColorMap.query.filter_by(activity=activity).first()
+                existing_activity = owned(ColorMap).filter_by(activity=activity).first()
                 if existing_activity:
                     flash(f'❌ "{activity}" already exists. Please choose a different name.', "error")
                     return redirect(url_for("settings"))
                 
-                existing_color = ColorMap.query.filter_by(color=color).first()
+                existing_color = owned(ColorMap).filter_by(color=color).first()
                 if not existing_color:
                     new_color = ColorMap(
+                        owner_id=g.user_id,
                         color=color,
                         hex_code=hex_code,
                         activity=activity,
@@ -357,9 +377,9 @@ def settings():
             hex_code = request.form.get("hex_code")
             is_gradient = request.form.get("is_gradient") == "on"
             
-            color_map = ColorMap.query.get(color_id)
+            color_map = owned(ColorMap).filter_by(id=color_id).first()
             if color_map:
-                existing = ColorMap.query.filter(
+                existing = owned(ColorMap).filter(
                     ColorMap.activity == activity,
                     ColorMap.id != color_id
                 ).first()
@@ -375,7 +395,7 @@ def settings():
         
         elif action == "delete":
             color_id = request.form.get("color_id")
-            color_map = ColorMap.query.get(color_id)
+            color_map = owned(ColorMap).filter_by(id=color_id).first()
             if color_map:
                 activity_name = color_map.activity
                 db.session.delete(color_map)
@@ -384,7 +404,7 @@ def settings():
         
         return redirect(url_for("settings"))
     
-    colors = ColorMap.query.order_by(ColorMap.id).all()
+    colors = owned(ColorMap).order_by(ColorMap.id).all()
     return render_template("settings.html", colors=colors)
 
 @app.route("/api/logs/<date>")
@@ -392,7 +412,7 @@ def get_logs_by_date(date):
     try:
         target_date = datetime.strptime(date, "%Y-%m-%d").date()
         next_day = target_date + timedelta(days=1)
-        logs = Log.query.filter(
+        logs = owned(Log).filter(
             Log.timestamp >= target_date,
             Log.timestamp < next_day
         ).order_by(Log.timestamp.asc()).all()
@@ -414,9 +434,10 @@ def get_logs_by_date(date):
 def finish_countdown(countdown, now):
     start = countdown.start_time.replace(microsecond=0)
     end = min(now, countdown.end_time).replace(microsecond=0)
-    if overlaps_saved_log(start, end):
+    if overlaps_saved_log(start, end, countdown.owner_id):
         return False
     db.session.add(Log(
+        owner_id=countdown.owner_id,
         color=countdown.color, activity=countdown.activity,
         duration=max(0, int((end - start).total_seconds())), timestamp=end,
     ))
@@ -469,15 +490,17 @@ def start_timer():
     if TimerSession.query.first():
         return jsonify({"error": "A stopwatch is already running."}), 409
     
-    color_map = ColorMap.query.filter_by(color=color).first()
-    activity = color_map.activity if color_map else color
+    color_map = owned(ColorMap).filter_by(color=color).first()
+    if not color_map:
+        return jsonify({"error": "Choose one of your saved activities."}), 400
+    activity = color_map.activity
 
     if "minutes" in data:
         minutes = data["minutes"]
         if type(minutes) is not int or not 1 <= minutes <= 60 or not color_map:
             return jsonify({"error": "Choose an activity and a duration from 1 to 60 minutes."}), 400
         countdown = Countdown(
-            id=1, token=uuid4().hex, color=color, activity=activity,
+            id=1, owner_id=g.user_id, token=uuid4().hex, color=color, activity=activity,
             start_time=now, end_time=now + timedelta(minutes=minutes),
         )
         db.session.add(countdown)
@@ -485,7 +508,7 @@ def start_timer():
         return jsonify(countdown_status(countdown))
 
     # Create new session
-    session = TimerSession(color=color, activity=activity)
+    session = TimerSession(id=1, owner_id=g.user_id, color=color, activity=activity)
     db.session.add(session)
     db.session.commit()
 
@@ -505,7 +528,7 @@ def stop_timer():
         token = data["token"]
         if not isinstance(token, str) or len(token) != 32:
             return jsonify({"error": "Invalid countdown token."}), 400
-        countdown = Countdown.query.filter_by(token=token).first()
+        countdown = owned(Countdown).filter_by(token=token).first()
         if countdown:
             if not finish_countdown(countdown, datetime.utcnow()):
                 return jsonify({"error": "Another activity already covers this time."}), 409
@@ -513,7 +536,7 @@ def stop_timer():
         return jsonify({"success": True})
 
     color = data.get("color")
-    session = TimerSession.query.first()
+    session = owned(TimerSession).first()
     if not session or session.color != color or (
         "start_time" in data and data["start_time"] != session.start_time.isoformat()
     ):
@@ -523,7 +546,7 @@ def stop_timer():
     if overlaps_saved_log(start, end):
         return jsonify({"error": "Another activity already covers this time."}), 409
     log_entry = Log(
-        color=session.color, activity=session.activity, timestamp=end,
+        owner_id=g.user_id, color=session.color, activity=session.activity, timestamp=end,
         duration=max(0, int((end - start).total_seconds())),
     )
     db.session.add(log_entry)
@@ -537,9 +560,13 @@ def active_timer():
     """Check if there's an active timer session."""
     countdown = Countdown.query.first()
     if countdown:
+        if countdown.owner_id != g.user_id:
+            return jsonify({"active": False, "busy": True})
         return jsonify(countdown_status(countdown))
     session = TimerSession.query.first()
     if session:
+        if session.owner_id != g.user_id:
+            return jsonify({"active": False, "busy": True})
         elapsed = (datetime.utcnow() - session.start_time).total_seconds()
         return jsonify({
             "active": True,
@@ -551,4 +578,4 @@ def active_timer():
     return jsonify({"active": False})
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    app.run()

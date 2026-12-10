@@ -6,6 +6,10 @@ Timer Tracker is a web app for recording how you spend your time. Give each acti
 
 ## Track an activity
 
+Register with your email and password, confirm your address from the verification email, and sign in. Activities, logs, and exports are private to your account.
+
+The site allows one active timer. Sign in with the same account on another device to see or stop your running timer. A different account sees that the timer is busy without seeing the activity.
+
 ### Stopwatch
 
 The home page opens in Stopwatch mode. Under **Tap a Color to Start**, select an activity such as Work, Exercise, or Sleep. The Stopwatch starts immediately and displays elapsed seconds. Press **Stop** to save the time to the Dashboard.
@@ -38,26 +42,51 @@ For example, if Tuesday is free from **12:00 AM to 3:00 AM**, enter **12:30 AM t
 
 ## Manage activities
 
-Use **Settings** to add or edit activity names and colors. The same saved activities appear on the Stopwatch and Timer grids and in the Dashboard's **+** form. A fresh development database starts with Work, Rest, Exercise, Social, Creative, Meal, Neutral, and Sleep.
+Use **Settings** to add or edit activity names and colors. The same saved activities appear on the Stopwatch and Timer grids and in the Dashboard's **+** form. A new verified account starts with Work, Rest, Exercise, Social, Creative, Meal, Neutral, and Sleep.
+
+Click **Export Database** to download a SQLite snapshot of your tracker data. The file contains your activities, logs, and active timer state. Account credentials and login sessions are excluded.
 
 ## Run locally
 
-The app uses Flask, SQLAlchemy, and SQLite by default. Python **3.12** is the repository's configured version.
+The app uses Flask and SQLAlchemy. Python **3.12** is the repository's configured version. Local development can use a new SQLite database. Use a separate PostgreSQL database when rehearsing the production migration.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-python app.py
+$env:INITIALIZE_DATABASE = '1'
+$env:COOKIE_SECURE = '0'
+$env:BASE_URL = 'http://127.0.0.1:5000'
+$env:SECRET_KEY = python -c "import secrets; print(secrets.token_urlsafe(32))"
+$env:JWT_SECRET_KEY = python -c "import secrets; print(secrets.token_urlsafe(32))"
+python -m flask --app app run
 ```
 
-Open [http://127.0.0.1:5000](http://127.0.0.1:5000). With no database override, a local run uses `colors.db` in the project directory. Local environment variables can be placed in an ignored `.env` file. For PostgreSQL, install dependencies from `requirements-postgres.txt` and configure a PostgreSQL `DATABASE_URL`.
+Open [http://127.0.0.1:5000](http://127.0.0.1:5000). With no database override, local development initializes `accounts.db` in the project directory. Put local secrets in an ignored `.env` file if you need them to persist across runs. For email delivery, set `BREVO_API_KEY` and the Brevo-verified `EMAIL_FROM`. To use PostgreSQL, set `DATABASE_URL` to the database connection string. Clear `INITIALIZE_DATABASE` after setup.
 
 ## Production storage and deployment
 
-Use the same database contract on any host. Set `DATABASE_URL` to an existing SQLite database on persistent storage or to PostgreSQL. Set `REQUIRE_EXISTING_DATABASE=1` to fail startup when the existing database is missing, unreadable, or lacks the core tables. Provision or restore the database before enabling the guard.
+Run the local account and timer regression test with `python -m unittest discover -s tests -v`. It uses a temporary SQLite database by default. To test PostgreSQL, set `TIMER_TRACKER_TEST_DATABASE_URL` to a new, empty loopback database whose name starts with `timer_tracker_test`. The test uses a mock mail sender and does not send real emails.
 
-The current Railway deployment uses a volume mounted at `/data` and the service variable `DATABASE_URL=sqlite:////data/colors.db`. Railway supplies its saved service variables when it deploys from GitHub. The local `.env` and database files stay outside new Git commits. `railway.toml` starts Gunicorn on the port Railway provides.
+Use the same database contract on any host. Set a private PostgreSQL `DATABASE_URL`, independent random `SECRET_KEY` and `JWT_SECRET_KEY` values of at least 32 bytes, the public HTTPS `BASE_URL`, `COOKIE_SECURE=1`, `BREVO_API_KEY`, and a verified `EMAIL_FROM`. Use `/health` for the production health check. After initializing an empty database, set `REQUIRE_EXISTING_DATABASE=1` to fail startup if the database is missing, unreadable, or lacks the account schema.
+
+The previous Railway deployment uses a volume mounted at `/data` and `DATABASE_URL=sqlite:////data/colors.db`. Keep that deployment's database in place until cutover is approved. The authenticated app rejects the old schema at startup. The ignored local `.env` and database files stay outside Git.
+
+If your PostgreSQL database uses a dedicated `timer_tracker` schema, add `options=-csearch_path%3Dtimer_tracker` to the connection URL's query parameters. Keep existing connection parameters. For an empty launch, use the initialized account database and skip the import step.
+
+### Migrate existing tracker records
+
+1. Create a consistent SQLite snapshot using the old app's export and verify it with SQLite's `PRAGMA integrity_check`. Keep the original backup.
+2. Initialize an empty destination database. Register and verify the account that will receive the records. Leave that account at its default activities until the import is complete.
+3. With the destination database configured in the environment, run:
+
+   ```text
+   python -m flask --app app import-tracker PATH_TO_BACKUP --email OWNER_EMAIL
+   ```
+
+4. Compare the command's reported table counts, Dashboard entries, and a fresh export against the source. Rerunning the same snapshot for the same account is a no-op. The command rejects a second snapshot for that owner, a destination with existing custom data, or a running destination timer.
+
+Rehearse using a separate test database. At production cutover, pause writes before taking the final SQLite snapshot and keep the previous database intact until verification passes.
 
 Before a deployment, verify the app points to the existing persistent database and record known activities and logs. After deployment, check that the updated page is live and those records are still visible. Take and verify a backup before switching database paths, mounting replacement storage, or restoring data. See [AGENTS.md](AGENTS.md) for the full deployment safeguards.
 
