@@ -42,6 +42,9 @@ document.addEventListener('DOMContentLoaded', () => {
             throw new Error('Sign in to continue.');
         }
         const result = await response.json().catch(() => null);
+        if (response.status === 403 && result?.policy_url) {
+            window.location.assign(result.policy_url);
+        }
         if (!response.ok || !result) throw new Error(result?.error || 'Request failed. Reload and try again.');
         return result;
     }

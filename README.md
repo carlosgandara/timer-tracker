@@ -90,6 +90,12 @@ Rehearse using a separate test database. At production cutover, pause writes bef
 
 Before a deployment, verify the app points to the existing persistent database and record known activities and logs. After deployment, check that the updated page is live and those records are still visible. Take and verify a backup before switching database paths, mounting replacement storage, or restoring data. See [AGENTS.md](AGENTS.md) for the full deployment safeguards.
 
+## Account closure requests
+
+Monitor the privacy inbox published on the site. Verify requests through the registered email address. Tell the requester how to export their records before closure. Aim to complete verified requests within 30 days. Check for applicable legal holds, security incidents, or disputes before deleting.
+
+With the existing production database configured, use `python -m flask --app app close-account OWNER_EMAIL` only after verifying the request and the exact account. The CLI asks for confirmation and removes the account and its associated live records in one transaction. Confirm completion to the requester. Keep a restricted record of the minimum information needed to replay completed deletions if a recoverable backup is restored. Reapply those deletions before exposing restored data to users. Remove the record when the applicable recovery copies expire, unless continued retention is required.
+
 ## What changed
 
 - Added dashboard start and end times, split overnight sessions across calendar days, and added a remove button for each saved log.

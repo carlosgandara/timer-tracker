@@ -175,6 +175,15 @@ p { color: #4a5568; margin-bottom: 1.5rem; }
 .account-links { justify-content: center; }
 .account-message { padding: .75rem; margin-bottom: .85rem; border-radius: 8px; background: #f9eadc; color: #49293d; }
 .account-message[role="alert"] { background: #fbe5e8; }
+.policy-checkbox { display: flex; gap: .55rem; align-items: flex-start; line-height: 1.4; }
+.policy-checkbox input { margin-top: .2em; accent-color: #78354f; }
+.policy-links, .policy-footer { display: flex; gap: .9rem; flex-wrap: wrap; }
+.policy-links { margin-top: .3rem; }
+.policy-footer { justify-content: center; padding: 1rem; }
+.policy-links a, .policy-footer a { color: #823657; }
+.policy-document h2 { margin: 1.3rem 0 .45rem; font-size: 1.2rem; }
+.policy-document p, .policy-document li { line-height: 1.6; }
+.policy-document ul { padding-left: 1.3rem; }
 :focus-visible { outline: 3px solid #823657; outline-offset: 3px; }
 
 @media (prefers-reduced-motion: no-preference) {

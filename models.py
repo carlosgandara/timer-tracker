@@ -11,6 +11,14 @@ class User(db.Model):
     verified = db.Column(db.Boolean, nullable=False, default=False)
 
 
+class PolicyAcceptance(db.Model):
+    __tablename__ = "policy_acceptances"
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), primary_key=True)
+    terms_version = db.Column(db.String(32), primary_key=True)
+    privacy_version = db.Column(db.String(32), primary_key=True)
+    accepted_at = db.Column(db.DateTime, nullable=False)
+
+
 class AccountToken(db.Model):
     __tablename__ = "account_tokens"
     digest = db.Column(db.String(64), primary_key=True)

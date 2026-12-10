@@ -22,12 +22,14 @@ from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
-from models import AccountToken, AuthAttempt, ColorMap, LoginSession, User, db
+from models import AccountToken, AuthAttempt, ColorMap, LoginSession, PolicyAcceptance, User, db
 
 
 auth = Blueprint("auth", __name__)
 ACCESS_AGE = timedelta(minutes=5)
 REFRESH_AGE = timedelta(days=30)
+TERMS_VERSION = "1.0"
+PRIVACY_VERSION = "1.0"
 DEFAULT_ACTIVITIES = (
     ("blue", "#4f8cf7", "Work"), ("green", "#38a169", "Rest"),
     ("red", "#e53e3e", "Exercise"), ("yellow", "#ecc94b", "Social"),
@@ -48,6 +50,22 @@ def csrf_token():
     if "csrf_token" not in session:
         session["csrf_token"] = token_urlsafe(32)
     return session["csrf_token"]
+
+
+def policy_error():
+    if (request.form.get("terms_version"), request.form.get("privacy_version")) != (TERMS_VERSION, PRIVACY_VERSION):
+        return "Review the current Terms of Service and Privacy Policy and try again."
+    if request.form.get("age_confirmed") != "1" or request.form.get("policy_agreed") != "1":
+        return "Confirm that you are 18 or older and agree to the terms before continuing."
+    return None
+
+
+def record_policy_acceptance(user_id):
+    insert = postgres_insert if db.engine.dialect.name == "postgresql" else sqlite_insert
+    acceptance = insert(PolicyAcceptance).values(
+        user_id=user_id, terms_version=TERMS_VERSION, privacy_version=PRIVACY_VERSION, accepted_at=utcnow(),
+    )
+    db.session.execute(acceptance.on_conflict_do_nothing())
 
 
 def sign_access(login):
@@ -116,6 +134,11 @@ def install_auth(app):
         login = get_login()
         if login:
             g.user_id = login.user_id
+            if not db.session.get(PolicyAcceptance, (login.user_id, TERMS_VERSION, PRIVACY_VERSION)):
+                if request.is_json or request.endpoint in {"active_timer", "get_logs_by_date"}:
+                    return jsonify(error="Review the account terms to continue.",
+                                   policy_url=url_for("auth.accept_policies")), 403
+                return redirect(url_for("auth.accept_policies"), code=303)
             return None
         if request.is_json or request.endpoint in {"active_timer", "get_logs_by_date"}:
             return jsonify(error="Sign in to continue."), 401
@@ -200,7 +223,34 @@ def email_token(user, purpose, age, subject, message, endpoint):
 
 def render_form(mode, message=None, status=200, *, check_email=False):
     return render_template("account.html", mode=mode, message=message,
-                           form_status=status, check_email=check_email), status
+                           form_status=status, check_email=check_email,
+                           terms_version=TERMS_VERSION, privacy_version=PRIVACY_VERSION), status
+
+
+@auth.get("/terms")
+def terms():
+    return render_template("terms.html", version=TERMS_VERSION)
+
+
+@auth.get("/privacy")
+def privacy():
+    return render_template("privacy.html", version=PRIVACY_VERSION)
+
+
+@auth.route("/accept-policies", methods=["GET", "POST"])
+def accept_policies():
+    login_session = get_login()
+    if not login_session:
+        return redirect(url_for("auth.login"), code=303)
+    if db.session.get(PolicyAcceptance, (login_session.user_id, TERMS_VERSION, PRIVACY_VERSION)):
+        return redirect(url_for("index"), code=303)
+    if request.method == "POST":
+        if error := policy_error():
+            return render_form("Review account terms", error, 400)
+        record_policy_acceptance(login_session.user_id)
+        db.session.commit()
+        return redirect(url_for("index"), code=303)
+    return render_form("Review account terms")
 
 
 def password_error(password):
@@ -218,6 +268,8 @@ def register():
     if request.method == "GET":
         return render_form("Register")
     throttle()
+    if error := policy_error():
+        return render_form("Register", error, 400)
     email = request.form.get("email", "").strip().lower()
     password = request.form.get("password", "")
     error = password_error(password)
@@ -233,6 +285,7 @@ def register():
         where=User.verified.is_(False),
     ).returning(User.id)).scalar_one_or_none()
     if user_id is not None:
+        record_policy_acceptance(user_id)
         user = db.session.get(User, user_id)
         if not email_token(user, "verify", timedelta(days=1), "Verify your email",
                            "Open this link to verify your Timer Tracker account:", "auth.verify_email"):

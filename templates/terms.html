@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<article class="container policy-document">
+    <h1>Happi Rabbit Terms of Service</h1>
+    {% include "_policy_details.html" %}
+    <h2>1. The service and who can use it</h2>
+    <p>Happi Rabbit provides an account-based stopwatch, countdown timer, activity log, and dashboard. These terms govern your use of the service provided by {{ config.POLICY_OPERATOR }}. You must be at least 18 years old and able to enter into an agreement. By selecting the agreement checkbox and continuing, you agree to these terms.</p>
+    <h2>2. Your account</h2>
+    <p>Use an email address you control and verify it before signing in. Keep your password and verification and reset links private. Sign out on shared devices and contact the operator if you suspect unauthorized access. Each signup is for a private account.</p>
+    <h2>3. Acceptable use</h2>
+    <p>Use the service lawfully. Do not access another account without authorization, submit unlawful content, spread malicious software, bypass access controls, interfere with availability, overload the service, or use the service to infringe another person’s rights.</p>
+    <h2>4. Your activities, logs, and exports</h2>
+    <p>You retain any rights you have in the activity names and time records you submit. You allow the operator and its service providers to process those records to operate, secure, and support the service. Use Export Database to download your tracker data and protect copies after downloading. The export covers tracker data. It excludes credentials and security records.</p>
+    <h2>5. Availability and timer accuracy</h2>
+    <p>Connectivity, browser background limits, maintenance, and device settings can affect timers, chimes, and access. Review saved entries before relying on them. The service is intended for personal time tracking. Use a dedicated system for critical alarms, emergency monitoring, or official timekeeping.</p>
+    <h2>6. Account closure and suspension</h2>
+    <p>You may stop using the service at any time and request account closure using the contact below. Export any records you want to keep first. The operator may restrict or suspend access to address abuse, security incidents, unlawful conduct, or legal obligations. See the Privacy Policy for how account data and backups are handled.</p>
+    <h2>7. Warranties and responsibility</h2>
+    <p>To the extent permitted by applicable law, the service is provided as available without implied warranties, and the operator is not responsible for indirect or consequential loss arising from use of the service. These terms do not limit any rights, remedies, or liability that applicable law makes non-waivable.</p>
+    <h2>8. Changes and contact</h2>
+    <p>Updated terms will be posted here with a version and effective date. For material updates, the app may prompt you to review and accept the current terms before continuing. Send service questions, closure requests, or disputes to <a href="mailto:{{ config.POLICY_CONTACT }}">{{ config.POLICY_CONTACT }}</a>.</p>
+</article>
+{% endblock %}

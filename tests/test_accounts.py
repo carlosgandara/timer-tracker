@@ -39,8 +39,12 @@ os.environ.update({
 })
 
 from app import app
-from auth import digest
-from models import AccountToken, Countdown, Log, User, db
+from auth import digest, PRIVACY_VERSION, TERMS_VERSION
+from models import AccountToken, Countdown, Log, PolicyAcceptance, User, db
+
+
+POLICY_FIELDS = {"terms_version": TERMS_VERSION, "privacy_version": PRIVACY_VERSION,
+                 "age_confirmed": "1", "policy_agreed": "1"}
 
 
 def submit(client, path, data=None, *, as_json=False):
@@ -59,7 +63,7 @@ class AccountWorkflowTest(unittest.TestCase):
     def register(self, client, email):
         client.get("/register")
         with patch("auth.send_email") as email_service:
-            payload = {"email": email, "password": "Password123!"}
+            payload = {"email": email, "password": "Password123!", **POLICY_FIELDS}
             self.assertEqual(submit(client, "/register", payload).status_code, 200)
             raw = email_service.call_args.args[-1]
         self.assertEqual(submit(client, "/login", payload).status_code, 401)
@@ -79,6 +83,43 @@ class AccountWorkflowTest(unittest.TestCase):
         self.assertEqual(submit(client, link).status_code, 200)
         self.assertEqual(submit(client, link).status_code, 400)
         self.sign_in(client, email)
+
+    def test_policy_confirmation_is_required_and_versioned(self):
+        client = app.test_client()
+        for path in ("/terms", "/privacy", "/register"):
+            self.assertEqual(client.get(path).status_code, 200)
+        payload = {"email": "policy@example.test", "password": "Password123!", **POLICY_FIELDS}
+        with patch("auth.send_email") as email_service:
+            for field in ("age_confirmed", "policy_agreed", "terms_version", "privacy_version"):
+                denied = submit(client, "/register", {**payload, field: ""})
+                self.assertEqual(denied.status_code, 400)
+            email_service.assert_not_called()
+        with app.app_context():
+            self.assertIsNone(User.query.filter_by(email=payload["email"]).first())
+        self.register(client, payload["email"])
+        with app.app_context():
+            user = User.query.filter_by(email=payload["email"]).one()
+            user_id = user.id
+            acceptance = db.session.get(PolicyAcceptance, (user_id, TERMS_VERSION, PRIVACY_VERSION))
+            self.assertIsNotNone(acceptance.accepted_at)
+            db.session.delete(acceptance)
+            db.session.commit()
+        self.assertTrue(client.get("/").location.endswith("/accept-policies"))
+        self.assertEqual(client.get("/active-timer").status_code, 403)
+        self.assertEqual(client.get("/accept-policies").status_code, 200)
+        self.assertEqual(submit(client, "/accept-policies", {**POLICY_FIELDS, "age_confirmed": ""}).status_code, 400)
+        self.assertEqual(submit(client, "/accept-policies", POLICY_FIELDS).status_code, 303)
+        self.assertEqual(client.get("/").status_code, 200)
+        runner = app.test_cli_runner()
+        cancelled = runner.invoke(args=["close-account", payload["email"]], input="n\n")
+        self.assertNotEqual(cancelled.exit_code, 0)
+        self.assertEqual(client.get("/").status_code, 200)
+        closed = runner.invoke(args=["close-account", payload["email"]], input="y\n")
+        self.assertEqual(closed.exit_code, 0, closed.output)
+        with app.app_context():
+            self.assertIsNone(db.session.get(User, user_id))
+            self.assertIsNone(db.session.get(PolicyAcceptance, (user_id, TERMS_VERSION, PRIVACY_VERSION)))
+        self.assertTrue(client.get("/").location.endswith("/login"))
 
     def test_private_accounts_and_one_cross_device_timer(self):
         anonymous, first, same, second = [app.test_client() for _ in range(4)]

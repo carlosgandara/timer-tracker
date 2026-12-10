@@ -22,6 +22,8 @@ class Config:
     BASE_URL = os.getenv("BASE_URL", "").rstrip("/")
     BREVO_API_KEY = os.getenv("BREVO_API_KEY")
     EMAIL_FROM = os.getenv("EMAIL_FROM")
+    POLICY_OPERATOR = os.getenv("POLICY_OPERATOR", "CG Group")
+    POLICY_CONTACT = os.getenv("POLICY_CONTACT", "happirabbit@happyrabbit.com")
     COOKIE_SECURE = os.getenv("COOKIE_SECURE", "1") == "1"
     INITIALIZE_DATABASE = os.getenv("INITIALIZE_DATABASE") == "1"
     DATABASE_URL = os.getenv("DATABASE_URL")

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block content %}
+<article class="container policy-document">
+    <h1>Happi Rabbit Privacy Policy</h1>
+    {% include "_policy_details.html" %}
+    <h2>1. Who handles your information</h2>
+    <p>{{ config.POLICY_OPERATOR }} operates Happi Rabbit. Contact <a href="mailto:{{ config.POLICY_CONTACT }}">{{ config.POLICY_CONTACT }}</a> for privacy questions and requests.</p>
+    <h2>2. Information collected and why</h2>
+    <ul>
+        <li><strong>Account details.</strong> Your email address, verification status, password hash, and account identifier let you sign in and recover your account. The app stores a password hash instead of your plaintext password.</li>
+        <li><strong>Age and policy confirmation.</strong> The app records your account identifier, acceptance timestamp, and document versions to record that you confirmed you were 18 or older and accepted the terms. The form asks for a checkbox confirmation and does not collect your birth date or ID.</li>
+        <li><strong>Tracker data.</strong> Activity labels and colors, session start and stop times, countdowns, and saved durations let the app display your dashboard and restore an active timer across devices.</li>
+        <li><strong>Security and technical data.</strong> The app uses login session identifiers, hashed token data, and a hashed authentication rate-limit key derived in part from the request IP address. Hosting infrastructure may record request and diagnostic information, such as IP addresses and errors, to operate and secure the service.</li>
+        <li><strong>Support.</strong> If you contact the operator, your message and contact information are used to respond and handle your request.</li>
+    </ul>
+    <h2>3. Cookies and email</h2>
+    <p>The app uses essential cookies for form protection, sign-in, and keeping you signed in. Blocking these cookies can prevent account features from working. Happi Rabbit uses transactional email for account verification and password reset. The application code does not include advertising or analytics trackers.</p>
+    <h2>4. Service providers and disclosures</h2>
+    <p>The current deployment uses Railway to host the application, Neon to store account and tracker records, and Brevo to send verification and reset emails. Brevo receives the destination address and email content needed to deliver those messages. Providers may process information in the regions where they operate. Information may also be disclosed where required by law or to address a security or abuse incident.</p>
+    <h2>5. Retention and security</h2>
+    <p>Verification links expire after 24 hours, password-reset links after 15 minutes, and login sessions after up to 30 days. Expiration limits use of these credentials. It does not establish when database rows, provider logs, or backups are removed.</p>
+    <p>Account information, acceptance records, and tracker data stay in the live database while the account remains open, including during periods of inactivity. You can delete individual logs from the Dashboard. To close an account, email us from the address registered to the account. Once we verify the request, we aim to remove the account and its associated records from the live database within 30 days, except where we need to retain information for a legal obligation, security incident, or dispute.</p>
+    <p>Deleted information may remain in database recovery history and separate backups until those copies expire or are removed. Hosting and email providers retain their own operational logs according to their service settings. If a backup is restored, we apply completed deletion requests again before returning the restored database to service. Copies you downloaded are yours to manage.</p>
+    <p>Account access controls and password hashing reduce the risk of unauthorized access. Public deployments use HTTPS for account access. Treat downloaded exports as private files and store them securely.</p>
+    <h2>6. Your controls and requests</h2>
+    <p>You can edit activities in Settings, delete individual logs from the Dashboard, and download tracker records using Export Database. Contact the operator to request access, correction, deletion, or account closure. The operator may verify your identity before handling a request. Additional rights depend on the laws that apply to you.</p>
+    <h2>7. Age eligibility and policy changes</h2>
+    <p>Happi Rabbit is for adults age 18 and older. If you believe someone under 18 provided account information, contact the operator for review. Changes will be posted on this page with a new version and effective date. The app may prompt signed-in users to review material changes.</p>
+</article>
+{% endblock %}

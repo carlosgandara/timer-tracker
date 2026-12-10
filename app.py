@@ -1,12 +1,16 @@
 from flask import Flask, g, render_template, request, jsonify, redirect, url_for, flash, send_file
 from config import Config
-from models import db, Log, ColorMap, TimerSession, Countdown
+from models import (
+    db, AccountToken, ColorMap, Countdown, Log, LoginSession, PolicyAcceptance,
+    TimerSession, TrackerImport, User,
+)
 from auth import install_auth
 from tracker_backup import export_tracker, import_tracker
 import click
 from pathlib import Path
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.schema import CreateTable
 from uuid import uuid4
 from datetime import datetime, timedelta
 from collections import defaultdict
@@ -49,10 +53,16 @@ with app.app_context():
                     raise RuntimeError("The database uses a different schema. Import its records into a new account database.")
     except SQLAlchemyError:
         raise RuntimeError("The configured database could not be opened.") from None
-    if not set(db.metadata.tables).issubset(existing_tables):
+    core_tables = set(db.metadata.tables) - {PolicyAcceptance.__tablename__}
+    if not core_tables.issubset(existing_tables):
         if require_existing_database or not app.config["INITIALIZE_DATABASE"] or existing_tables:
             raise RuntimeError("Initialize a new, empty Timer Tracker database before starting.")
         db.create_all()
+    elif PolicyAcceptance.__tablename__ not in existing_tables:
+        with db.engine.begin() as connection:
+            if connection.dialect.name == "postgresql":
+                connection.execute(text("SELECT pg_advisory_xact_lock(742037284)"))
+            connection.execute(CreateTable(PolicyAcceptance.__table__, if_not_exists=True))
 
 # ---------- Routes ----------
 
@@ -133,6 +143,26 @@ def lock_activity_writes():
         db.session.execute(text("BEGIN IMMEDIATE"))
     elif backend == "postgresql":
         db.session.execute(text("LOCK TABLE logs IN SHARE ROW EXCLUSIVE MODE"))
+
+
+@app.cli.command("close-account")
+@click.argument("email")
+def close_account(email):
+    """Remove an account after the operator verifies its closure request."""
+    email = email.strip().lower()
+    click.confirm(f"Permanently close the verified account request for {email}?", abort=True)
+    lock_activity_writes()
+    user = User.query.filter_by(email=email).with_for_update().first()
+    if user is None:
+        click.echo("No matching account remains in the live database.")
+        return
+    for model in (AccountToken, LoginSession, PolicyAcceptance):
+        model.query.filter_by(user_id=user.id).delete()
+    for model in (Log, ColorMap, TimerSession, Countdown, TrackerImport):
+        model.query.filter_by(owner_id=user.id).delete()
+    db.session.delete(user)
+    db.session.commit()
+    click.echo("Account and associated records removed from the live database.")
 
 
 def overlaps_saved_log(start, end, owner_id=None):
