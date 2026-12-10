@@ -1,4 +1,5 @@
-from flask import Flask, render_template, request, jsonify, redirect, url_for, flash
+import hmac, os, sqlite3, tempfile
+from flask import Flask, render_template, request, jsonify, redirect, url_for, flash, send_file, abort, after_this_request
 from config import Config
 from models import db, Log, ColorMap, TimerSession, Countdown
 from pathlib import Path
@@ -366,6 +367,36 @@ def settings():
     
     colors = ColorMap.query.order_by(ColorMap.id).all()
     return render_template("settings.html", colors=colors)
+
+@app.route("/backup")
+def backup():
+    """Download a consistent copy of the SQLite database. Needs ?token=$BACKUP_TOKEN."""
+    expected = os.getenv("BACKUP_TOKEN")
+    if not expected or not hmac.compare_digest(request.args.get("token", ""), expected):
+        abort(404)
+    database = db.engine.url.database
+    if db.engine.url.get_backend_name() != "sqlite" or not database or not Path(database).is_file():
+        abort(404)
+    fd, tmp_path = tempfile.mkstemp(suffix=".db")
+    os.close(fd)
+    source = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+    dest = sqlite3.connect(tmp_path)
+    try:
+        source.backup(dest)
+    finally:
+        dest.close()
+        source.close()
+
+    @after_this_request
+    def cleanup(response):
+        try:
+            os.remove(tmp_path)
+        except OSError:
+            pass
+        return response
+
+    return send_file(tmp_path, as_attachment=True, download_name="colors.db")
+
 
 @app.route("/api/logs/<date>")
 def get_logs_by_date(date):
