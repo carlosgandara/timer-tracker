@@ -1,8 +1,12 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="container">
+<div class="container rabbit-account">
+    <div class="account-mascot" aria-hidden="true">
+        <img src="{{ url_for('static', filename='rabbit.svg') }}" alt="" width="100" height="100">
+        {% if check_email %}<span class="rabbit-envelope">✉</span>{% endif %}
+    </div>
     <h1>{{ mode }}</h1>
-    {% if message %}<p role="status">{{ message }}</p>{% endif %}
+    {% if message %}<p class="account-message" role="{{ 'alert' if form_status >= 400 else 'status' }}">{{ message }}</p>{% endif %}
     {% set actions = {'Register':'auth.register', 'Sign in':'auth.login', 'Forgot password':'auth.forgot_password',
                       'Reset password':'auth.reset_password', 'Verify email':'auth.verify_email'} %}
     <form class="account-form" method="post" action="{{ url_for(actions[mode], token=request.args.get('token')) if mode in ('Reset password', 'Verify email') else url_for(actions[mode]) }}">
@@ -15,11 +19,11 @@
         <label for="password">Password</label>
         <input id="password" name="password" type="password" autocomplete="{{ 'current-password' if mode == 'Sign in' else 'new-password' }}" required>
         {% endif %}
-        <button type="submit" class="countdown-start">{{ 'Send reset link' if mode == 'Forgot password' else mode }}</button>
+        <button type="submit" class="countdown-start">{{ 'Send reset link' if mode == 'Forgot password' else ('Retry registration' if mode == 'Register' and form_status == 503 else mode) }}</button>
     </form>
     <div class="account-links">
         {% if mode != 'Sign in' %}<a href="{{ url_for('auth.login') }}">Sign in</a>{% endif %}
-        {% if mode != 'Register' %}<a href="{{ url_for('auth.register') }}">Register</a>{% endif %}
+        {% if mode != 'Register' %}<a href="{{ url_for('auth.register') }}">Create an account</a>{% endif %}
         {% if mode != 'Forgot password' %}<a href="{{ url_for('auth.forgot_password') }}">Forgot password?</a>{% endif %}
     </div>
 </div>

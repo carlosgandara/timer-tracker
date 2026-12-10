@@ -4,12 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>Color Tracker</title>
+    <title>Happi Rabbit</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='rabbit.svg') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
     <nav class="nav">
-        <a href="/" class="brand">🎨 Color Tracker</a>
+        <a href="/" class="brand"><img src="{{ url_for('static', filename='rabbit.svg') }}" alt="" width="34" height="34"> Happi Rabbit</a>
         {% if g.user_id %}
         <div class="nav-links">
             <a href="/">Timer</a>

@@ -436,13 +436,14 @@ def finish_countdown(countdown, now):
     end = min(now, countdown.end_time).replace(microsecond=0)
     if overlaps_saved_log(start, end, countdown.owner_id):
         return False
-    db.session.add(Log(
+    log_entry = Log(
         owner_id=countdown.owner_id,
         color=countdown.color, activity=countdown.activity,
         duration=max(0, int((end - start).total_seconds())), timestamp=end,
-    ))
+    )
+    db.session.add(log_entry)
     db.session.delete(countdown)
-    return True
+    return log_entry
 
 
 @app.before_request
@@ -530,9 +531,11 @@ def stop_timer():
             return jsonify({"error": "Invalid countdown token."}), 400
         countdown = owned(Countdown).filter_by(token=token).first()
         if countdown:
-            if not finish_countdown(countdown, datetime.utcnow()):
+            log_entry = finish_countdown(countdown, datetime.utcnow())
+            if not log_entry:
                 return jsonify({"error": "Another activity already covers this time."}), 409
             db.session.commit()
+            return jsonify(success=True, duration_seconds=log_entry.duration)
         return jsonify({"success": True})
 
     color = data.get("color")
@@ -553,7 +556,7 @@ def stop_timer():
     db.session.delete(session)
     db.session.commit()
 
-    return jsonify({"success": True, "log_id": log_entry.id})
+    return jsonify(success=True, log_id=log_entry.id, duration_seconds=log_entry.duration)
 
 @app.route("/active-timer")
 def active_timer():

@@ -198,8 +198,9 @@ def email_token(user, purpose, age, subject, message, endpoint):
     return True
 
 
-def render_form(mode, message=None, status=200):
-    return render_template("account.html", mode=mode, message=message), status
+def render_form(mode, message=None, status=200, *, check_email=False):
+    return render_template("account.html", mode=mode, message=message,
+                           form_status=status, check_email=check_email), status
 
 
 def password_error(password):
@@ -236,7 +237,7 @@ def register():
         if not email_token(user, "verify", timedelta(days=1), "Verify your email",
                            "Open this link to verify your Timer Tracker account:", "auth.verify_email"):
             return render_form("Register", "Email delivery failed. Submit the form again to retry.", 503)
-    return render_form("Sign in", "Check your email for the verification link, then sign in.")
+    return render_form("Sign in", "Check your email to verify your account, then sign in.", check_email=True)
 
 
 def consume_token(raw, purpose):

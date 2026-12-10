@@ -13,6 +13,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const stop = document.getElementById('stop-btn');
     const modeButton = document.getElementById('timer-mode');
     const heading = document.getElementById('timer-heading');
+    const hero = heading.closest('.hero');
+    const result = document.getElementById('timer-result');
+    const resultDuration = document.getElementById('result-duration');
+    const activityColors = new Map(Array.from(colorGrid.querySelectorAll('.color-square'), square =>
+        [square.dataset.color, square.style.background]));
     const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
     let countdownMode = false;
     let selectedColor;
@@ -80,6 +85,7 @@ document.addEventListener('DOMContentLoaded', () => {
         selectMode(!countdownMode);
         setup.hidden = true;
         colorGrid.hidden = false;
+        result.hidden = true;
         status.textContent = '';
     });
 
@@ -87,6 +93,7 @@ document.addEventListener('DOMContentLoaded', () => {
         square.addEventListener('click', () => {
             if (!ready || busy || session || occupied) return;
             selectedColor = square.dataset.color;
+            result.hidden = true;
             if (!countdownMode) {
                 startSession({ color: selectedColor });
                 return;
@@ -155,7 +162,9 @@ document.addEventListener('DOMContentLoaded', () => {
         modeButton.hidden = true;
         stop.textContent = data.token ? 'Stop & Save' : 'Stop';
         setup.hidden = colorGrid.hidden = true;
+        hero.hidden = result.hidden = true;
         timer.hidden = false;
+        timer.style.setProperty('--activity-color', activityColors.get(data.color) || '#f6ae96');
         status.textContent = '';
         document.getElementById('current-activity').textContent = data.activity || data.color;
         interval = setInterval(updateTimer, 200);
@@ -166,6 +175,7 @@ document.addEventListener('DOMContentLoaded', () => {
         clearInterval(interval);
         session = pendingSave = null;
         timer.hidden = true;
+        hero.hidden = false;
         colorGrid.hidden = false;
         modeButton.hidden = false;
     }
@@ -207,9 +217,22 @@ document.addEventListener('DOMContentLoaded', () => {
         stop.disabled = true;
         status.textContent = 'Saving…';
         try {
-            await request('/stop', pendingSave);
+            const { duration_seconds: seconds } = await request('/stop', pendingSave);
+            const activity = session.activity || session.color;
+            const color = activityColors.get(session.color) || '#f6ae96';
             showSelection();
-            status.textContent = 'Saved to the dashboard.';
+            if (Number.isInteger(seconds)) {
+                const hours = Math.floor(seconds / 3600);
+                const mins = Math.floor(seconds / 60) % 60;
+                const duration = hours ? `${hours}h ${mins}m` : mins ? `${mins} min` : `${seconds}s`;
+                resultDuration.textContent = duration;
+                result.style.setProperty('--activity-color', color);
+                result.dataset.reaction = seconds >= 3600 ? 'cheer' : 'nod';
+                result.hidden = false;
+                status.textContent = `${duration} · ${activity} saved.`;
+            } else {
+                status.textContent = 'The timer has already stopped.';
+            }
         } catch (error) {
             const current = await request('/active-timer').catch(() => null);
             if (current && !current.active) {

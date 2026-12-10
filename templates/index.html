@@ -4,7 +4,7 @@
 <div class="container">
     <!-- Mascot & Title -->
     <div class="hero">
-        <span class="mascot-big">🦊</span>
+        <img class="rabbit-idle" src="{{ url_for('static', filename='rabbit.svg') }}" alt="" width="108" height="108">
         <h1 id="timer-heading">Tap a Color to Start</h1>
         <button type="button" id="timer-mode" class="change-color">Timer</button>
     </div>
@@ -32,15 +32,21 @@
 
     <div class="timer-section" id="timer-section" hidden>
         <div class="timer-header">
-            <span class="mascot-timer" id="mascot-emoji">🦊</span>
             <span id="current-activity" class="activity-name">Working...</span>
         </div>
-        <div class="timer-display" id="timer-bar" role="timer">00:00</div>
+        <div class="rabbit-watch">
+            <img src="{{ url_for('static', filename='rabbit.svg') }}" alt="" width="260" height="260">
+            <div class="timer-display" id="timer-bar" role="timer">00:00</div>
+        </div>
         <p class="timer-readable" id="timer-readable" hidden></p>
         <div class="timer-progress">
             <div class="timer-progress-fill" id="timer-progress-fill" style="width: 0%;"></div>
         </div>
         <button type="button" id="stop-btn" class="stop-btn">Stop</button>
+    </div>
+    <div id="timer-result" class="rabbit-watch rabbit-result" aria-hidden="true" hidden>
+        <img src="{{ url_for('static', filename='rabbit.svg') }}" alt="" width="220" height="220">
+        <span id="result-duration"></span>
     </div>
     <p id="timer-status" class="timer-status" role="status"></p>
 </div>
