@@ -13,6 +13,9 @@
             <a href="/">Timer</a>
             <a href="/dashboard">Dashboard</a>
             <a href="/settings">Settings</a>
+            {% if config.SQLALCHEMY_DATABASE_URI.split(':', 1)[0].split('+', 1)[0] == 'sqlite' %}
+                <a href="{{ url_for('export_database') }}">Export Database</a>
+            {% endif %}
         </div>
     </nav>
     <main>

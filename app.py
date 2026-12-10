@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, jsonify, redirect, url_for, flash
+from flask import Flask, abort, render_template, request, jsonify, redirect, url_for, flash, send_file
 from config import Config
 from models import db, Log, ColorMap, TimerSession, Countdown
 from pathlib import Path
@@ -7,6 +7,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from uuid import uuid4
 from datetime import datetime, timedelta
 from collections import defaultdict
+from contextlib import closing
+from io import BytesIO
+import sqlite3
 
 app = Flask(__name__)
 app.config.from_object(Config)
@@ -57,6 +60,23 @@ with app.app_context():
 def index():
     colors = ColorMap.query.all()
     return render_template("index.html", colors=colors)
+
+
+@app.get("/export-database")
+def export_database():
+    if db.engine.url.get_backend_name() != "sqlite":
+        abort(404)
+
+    with closing(db.engine.raw_connection()) as source, closing(sqlite3.connect(":memory:")) as snapshot:
+        source.driver_connection.backup(snapshot)
+        data = snapshot.serialize()
+
+    response = send_file(
+        BytesIO(data), mimetype="application/vnd.sqlite3",
+        as_attachment=True, download_name="colors.db",
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 @app.route("/log", methods=["POST"])
 def log():
