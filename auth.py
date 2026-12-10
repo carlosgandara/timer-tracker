@@ -7,6 +7,7 @@ import json
 import re
 from secrets import token_urlsafe
 from time import time
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from uuid import uuid4
@@ -172,8 +173,27 @@ def email_token(user, purpose, age, subject, message, endpoint):
     db.session.commit()
     try:
         send_email(email, subject, message, endpoint, raw)
-    except (OSError, ValueError):
-        current_app.logger.warning("Could not send a Timer Tracker account email.")
+    except HTTPError as error:
+        try:
+            details = json.loads(error.read(8192))
+            code = details.get("code", "")
+            message = str(details.get("message", "")).lower()
+        except (OSError, ValueError, AttributeError):
+            code, message = "", ""
+        category = "api_rejection"
+        if "ip address" in message or "unrecognised ip" in message or "unrecognized ip" in message:
+            category = "ip_restriction"
+        elif code == "permission_denied":
+            category = "permission_denied"
+        elif "sender" in message:
+            category = "sender_rejected"
+        current_app.logger.warning("Brevo rejected account email (HTTP %s, %s).", error.code, category)
+        return False
+    except OSError as error:
+        current_app.logger.warning("Brevo account email connection failed (%s).", type(error).__name__)
+        return False
+    except ValueError:
+        current_app.logger.warning("Brevo account email settings are incomplete or invalid.")
         return False
     return True
 
