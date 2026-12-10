@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 170">
+  <ellipse cx="170" cy="151" rx="145" ry="10" fill="#efded7"/>
+  <g stroke="#392439" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Happi leans back to pull the watch. -->
+    <path d="M73 110q-26 10-29 35h74q-3-26-21-36" fill="#fff4e7"/>
+    <path d="M68 66Q39 46 37 23q1-12 13-7 15 6 29 39m6-3Q77 28 87 12q7-9 15 1 9 13 0 44" fill="#fff4e7"/>
+    <path d="M48 28q4 15 19 27m24-33q-3 12 1 25" fill="none" stroke="#e88499" stroke-width="5"/>
+    <path d="M52 89q0-37 31-40 30-3 41 21 20 2 20 18 0 26-45 29-43 3-47-28Z" fill="#fff4e7"/>
+    <path d="M73 68q8-9 17-5m15 31q9 5 17-7" fill="none"/>
+    <circle cx="83" cy="79" r="2" fill="#392439"/>
+    <circle cx="109" cy="77" r="2" fill="#392439"/>
+    <path d="M115 82q6-5 12-1l-5 6Z" fill="#e88499" stroke="none"/>
+    <path d="M63 144l9-7" fill="none"/>
+    <!-- The hood keeps the Reaper's two rabbit ears visible. -->
+    <path d="M230 133q8-18 8-38l43-4q12 33 24 54h-86Z" fill="#514259"/>
+    <path d="M221 57q-7-24 3-42 9-10 16 3l5 22q4-19 19-29 13-5 14 10l-7 31q25 16 22 46-4 22-32 23l-34-4q-28-4-25-27 2-19 19-33Z" fill="#554560"/>
+    <path d="M236 59q28-10 38 12 10 19-5 36-16 12-42-2-17-9-8-28 5-11 17-18Z" fill="#e7e0ed"/>
+    <path d="M227 81h8m16-1h8m-24 13h10m35 49-6-14" fill="none"/>
+    <!-- The tilted watch is the shared focus. -->
+    <g transform="rotate(-13 172 104)">
+      <path d="M166 73V63h12v10m-14-10h16m10 16 6-7" fill="none"/>
+      <circle cx="172" cy="104" r="30" fill="#efa991"/>
+      <circle cx="172" cy="104" r="22" fill="#fff9ed"/>
+      <path d="M172 90v14l9 5m-23-5h2m12 15v-2m13-13h2" fill="none" stroke-width="3"/>
+    </g>
+    <path d="M122 108q15-14 25-12 10 3 4 12-8 11-23 15" fill="#fff4e7"/>
+    <path d="M224 106q-17-8-25-5-10 5-3 13 8 6 23 6" fill="#e7e0ed"/>
+  </g>
+  <path d="M151 52l-6-9m14 5-1-12m39 22 8-7" stroke="#ca6c83" stroke-width="3" stroke-linecap="round"/>
+</svg>

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_rabbit_scene.html" import rabbit_scene %}
 
 {% block content %}
 <div class="container">
@@ -11,7 +12,7 @@
         {% endif %}
     {% endwith %}
 
-    <h1>⚙️ Settings</h1>
+    <header class="rabbit-page-heading"><h1>Settings</h1>{{ rabbit_scene() }}</header>
     <p>Add a new task or edit your existing ones.</p>
 
     <!-- ADD NEW TASK -->

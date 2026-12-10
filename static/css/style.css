@@ -126,6 +126,21 @@ p { color: #4a5568; margin-bottom: 1.5rem; }
 .timer-section, .rabbit-account, .settings-form, .day-section h3, .log-entry, .summary-item { background: #fffdf8; }
 .timer-section { border: 1px solid #eedbd3; }
 .rabbit-idle { display: block; margin: 0 auto .3rem; }
+.rabbit-scene { width: min(100%, 270px); margin: 0 auto; }
+.rabbit-scene img { display: block; width: 100%; height: auto; }
+.rabbit-dialogue {
+    width: fit-content;
+    margin: 0 auto .15rem;
+    padding: .35rem .65rem;
+    border: 1px solid #ead8cf;
+    border-radius: .85rem .85rem .85rem .25rem;
+    background: #fff6ec;
+    color: #59243d;
+    font-size: .9rem;
+    font-weight: 600;
+}
+.rabbit-page-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.rabbit-page-heading .rabbit-scene { width: min(30%, 105px); margin: 0; }
 .rabbit-watch { position: relative; width: min(100%, 260px); margin: 0 auto; aspect-ratio: 1; }
 .rabbit-watch[hidden] { display: none; }
 .rabbit-watch img { display: block; width: 100%; height: auto; }
@@ -152,8 +167,9 @@ p { color: #4a5568; margin-bottom: 1.5rem; }
 #result-duration { font-size: 1rem; }
 .rabbit-account { max-width: 27rem; padding: 1rem 1.6rem 1.5rem; border: 1px solid #ead8cf; border-radius: 18px; width: calc(100% - 2rem); }
 .rabbit-account h1 { text-align: center; margin-bottom: 1rem; }
-.account-mascot { position: relative; width: 100px; margin: 0 auto; }
-.rabbit-envelope { position: absolute; right: -5px; bottom: 8px; border-radius: 8px; background: #f8d3bf; color: #59243d; font-size: 1.45rem; padding: .05em .28em; }
+.account-mascot { position: relative; width: min(100%, 235px); margin: 0 auto; }
+.rabbit-verification { display: block; margin: auto; }
+.rabbit-envelope { position: absolute; right: calc(50% - 55px); bottom: 8px; border-radius: 8px; background: #f8d3bf; color: #59243d; font-size: 1.45rem; padding: .05em .28em; }
 .account-form label { font-weight: 600; }
 .account-form button { justify-self: stretch; margin-top: .25rem; }
 .account-links { justify-content: center; }
@@ -184,6 +200,8 @@ p { color: #4a5568; margin-bottom: 1.5rem; }
 @media (max-width: 600px) {
     .nav { padding: .7rem 1rem; }
     .rabbit-account { margin-top: 1rem; }
-    .account-mascot, .account-mascot img { width: 78px; height: 78px; }
+    .account-mascot { width: min(100%, 185px); }
+    .rabbit-verification { width: 78px; height: 78px; }
+    .rabbit-envelope { right: calc(50% - 44px); }
     .color-grid.compact { grid-template-columns: repeat(4, minmax(0, 60px)); }
 }

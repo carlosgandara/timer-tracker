@@ -1,10 +1,11 @@
 {% extends "base.html" %}
+{% from "_rabbit_scene.html" import rabbit_scene %}
 
 {% block content %}
 <div class="container">
     <!-- Mascot & Title -->
     <div class="hero">
-        <img class="rabbit-idle" src="{{ url_for('static', filename='rabbit.svg') }}" alt="" width="108" height="108">
+        <div class="rabbit-idle">{{ rabbit_scene() }}</div>
         <h1 id="timer-heading">Tap a Color to Start</h1>
         <button type="button" id="timer-mode" class="change-color">Timer</button>
     </div>

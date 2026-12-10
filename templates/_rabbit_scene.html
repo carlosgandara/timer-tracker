@@ -1,0 +1,6 @@
+{% macro rabbit_scene(dialogue=false) %}
+<div class="rabbit-scene">
+    {% if dialogue %}<p class="rabbit-dialogue">Give me my time back.</p>{% endif %}
+    <img src="{{ url_for('static', filename='rabbit-reaper.svg') }}" width="340" height="170" alt="">
+</div>
+{% endmacro %}

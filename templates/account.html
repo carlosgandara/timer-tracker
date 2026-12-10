@@ -1,9 +1,14 @@
 {% extends "base.html" %}
+{% from "_rabbit_scene.html" import rabbit_scene %}
 {% block content %}
 <div class="container rabbit-account">
-    <div class="account-mascot" aria-hidden="true">
-        <img src="{{ url_for('static', filename='rabbit.svg') }}" alt="" width="100" height="100">
-        {% if check_email %}<span class="rabbit-envelope">✉</span>{% endif %}
+    <div class="account-mascot">
+        {% if check_email %}
+        <img class="rabbit-verification" src="{{ url_for('static', filename='rabbit.svg') }}" alt="" width="100" height="100">
+        <span class="rabbit-envelope" aria-hidden="true">✉</span>
+        {% else %}
+        {{ rabbit_scene(dialogue=mode in ('Sign in', 'Register')) }}
+        {% endif %}
     </div>
     <h1>{{ mode }}</h1>
     {% if message %}<p class="account-message" role="{{ 'alert' if form_status >= 400 else 'status' }}">{{ message }}</p>{% endif %}

@@ -1,8 +1,9 @@
 {% extends "base.html" %}
+{% from "_rabbit_scene.html" import rabbit_scene %}
 
 {% block content %}
 <div class="container">
-    <h1>📊 Your Week</h1>
+    <header class="rabbit-page-heading"><h1>Your Week</h1>{{ rabbit_scene() }}</header>
 
     <!-- Week Selector -->
     <form method="GET" action="/dashboard" class="week-selector" id="week-form">
