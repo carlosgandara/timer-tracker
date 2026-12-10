@@ -1,9 +1,20 @@
 import os
 from pathlib import Path
 from dotenv import load_dotenv
+from sqlalchemy.engine import make_url
 
 load_dotenv()  # Must be here
 LOCAL_DATABASE = Path(__file__).resolve().with_name("accounts.db")
+
+
+def database_uri(database_url):
+    if not database_url:
+        return f"sqlite:///{LOCAL_DATABASE.as_posix()}"
+    url = make_url(database_url)
+    if url.drivername in {"postgres", "postgresql", "postgresql+psycopg"}:
+        return url.set(drivername="postgresql+psycopg2")
+    return url
+
 
 class Config:
     SECRET_KEY = os.getenv("SECRET_KEY")
@@ -15,6 +26,6 @@ class Config:
     INITIALIZE_DATABASE = os.getenv("INITIALIZE_DATABASE") == "1"
     DATABASE_URL = os.getenv("DATABASE_URL")
     REQUIRE_EXISTING_DATABASE = os.getenv("REQUIRE_EXISTING_DATABASE") == "1"
-    SQLALCHEMY_DATABASE_URI = DATABASE_URL or f"sqlite:///{LOCAL_DATABASE.as_posix()}"
+    SQLALCHEMY_DATABASE_URI = database_uri(DATABASE_URL)
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
