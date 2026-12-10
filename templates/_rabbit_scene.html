@@ -1,6 +1,11 @@
 {% macro rabbit_scene(dialogue=false) %}
 <div class="rabbit-scene">
     {% if dialogue %}<p class="rabbit-dialogue">Give me my time back.</p>{% endif %}
-    <img src="{{ url_for('static', filename='rabbit-reaper.svg') }}" width="340" height="170" alt="">
+    <div style="position: relative;">
+        <img src="{{ url_for('static', filename='rabbit-reaper.svg') }}" width="340" height="170" alt="">
+        <svg viewBox="0 0 340 170" aria-hidden="true" data-reaper-costume="{{ url_for('static', filename='rabbit-costumes.svg') }}"
+             style="display: none; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;"><use></use></svg>
+    </div>
 </div>
+<script src="{{ url_for('static', filename='js/rabbit-costumes.js') }}" defer></script>
 {% endmacro %}
