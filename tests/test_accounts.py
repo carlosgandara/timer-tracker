@@ -121,6 +121,44 @@ class AccountWorkflowTest(unittest.TestCase):
             self.assertIsNone(db.session.get(PolicyAcceptance, (user_id, TERMS_VERSION, PRIVACY_VERSION)))
         self.assertTrue(client.get("/").location.endswith("/login"))
 
+    def test_profile_password_and_account_deletion(self):
+        client, other, anonymous = [app.test_client() for _ in range(3)]
+        email = "profile@example.test"
+        previous_password = "Password123!"
+        new_password = "Changed456!"
+        self.assertTrue(anonymous.get("/profile").location.endswith("/login"))
+        self.register(client, email)
+        self.sign_in(other, email)
+        self.assertIn(email.encode(), client.get("/profile").data)
+        self.assertEqual(client.get("/profile/password").status_code, 200)
+        update = {"current_password": previous_password, "new_password": new_password,
+                  "confirm_password": new_password}
+        self.assertEqual(submit(client, "/profile/password", {**update, "current_password": "wrong"}).status_code, 400)
+        self.assertEqual(submit(client, "/profile/password", {**update, "confirm_password": "wrong"}).status_code, 400)
+        with patch("auth.send_email") as mail:
+            self.assertEqual(submit(client, "/profile/password", update).status_code, 303)
+            mail.assert_not_called()
+        self.assertEqual(client.get("/profile").status_code, 200)
+        self.assertTrue(other.get("/profile").location.endswith("/login"))
+        other.get("/login")
+        self.assertEqual(submit(other, "/login", {"email": email, "password": previous_password}).status_code, 401)
+        self.sign_in(other, email, new_password)
+        self.assertEqual(submit(client, "/log", {"color": "blue", "duration": 60}, as_json=True).status_code, 200)
+        self.assertEqual(submit(client, "/start", {"color": "red", "minutes": 1}, as_json=True).status_code, 200)
+        self.assertIn(b"Permanently Delete Account", client.get("/profile/delete").data)
+        self.assertEqual(submit(client, "/profile/delete", {"current_password": new_password}).status_code, 400)
+        self.assertEqual(submit(client, "/profile/delete", {"current_password": previous_password, "confirm_delete": "1"}).status_code, 400)
+        with app.app_context():
+            user_id = User.query.filter_by(email=email).one().id
+            self.assertEqual(Log.query.filter_by(owner_id=user_id).count(), 1)
+        deleted = submit(client, "/profile/delete", {"current_password": new_password, "confirm_delete": "1"})
+        self.assertTrue(deleted.location.endswith("/login"))
+        self.assertTrue(other.get("/profile").location.endswith("/login"))
+        with app.app_context():
+            self.assertIsNone(db.session.get(User, user_id))
+            for model in (Log, Countdown):
+                self.assertEqual(model.query.filter_by(owner_id=user_id).count(), 0)
+
     def test_private_accounts_and_one_cross_device_timer(self):
         anonymous, first, same, second = [app.test_client() for _ in range(4)]
         self.assertEqual(anonymous.get("/health").status_code, 200)

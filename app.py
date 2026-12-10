@@ -4,7 +4,7 @@ from models import (
     db, AccountToken, ColorMap, Countdown, Log, LoginSession, PolicyAcceptance,
     TimerSession, TrackerImport, User,
 )
-from auth import install_auth
+from auth import hash_password, install_auth, password_error, password_matches, signed_out_response, throttle
 from tracker_backup import export_tracker, import_tracker
 import click
 from pathlib import Path
@@ -156,13 +156,64 @@ def close_account(email):
     if user is None:
         click.echo("No matching account remains in the live database.")
         return
+    delete_account_records(user)
+    click.echo("Account and associated records removed from the live database.")
+
+
+def delete_account_records(user):
     for model in (AccountToken, LoginSession, PolicyAcceptance):
         model.query.filter_by(user_id=user.id).delete()
     for model in (Log, ColorMap, TimerSession, Countdown, TrackerImport):
         model.query.filter_by(owner_id=user.id).delete()
     db.session.delete(user)
     db.session.commit()
-    click.echo("Account and associated records removed from the live database.")
+
+
+@app.get("/profile")
+def profile():
+    user = db.session.get(User, g.user_id)
+    if user is None:
+        return signed_out_response()
+    return render_template("profile.html", email=user.email)
+
+
+@app.route("/profile/password", methods=["GET", "POST"])
+def change_password():
+    if request.method == "GET":
+        return render_template("profile_security.html", deleting=False)
+    throttle()
+    if db.engine.dialect.name == "sqlite":
+        db.session.execute(text("BEGIN IMMEDIATE"))
+    user = User.query.filter_by(id=g.user_id).with_for_update().first()
+    if not password_matches(user, request.form.get("current_password", "")):
+        return render_template("profile_security.html", deleting=False, error="The current password is incorrect."), 400
+    password = request.form.get("new_password", "")
+    error = password_error(password)
+    if password != request.form.get("confirm_password", ""):
+        error = "The new passwords do not match."
+    if error:
+        return render_template("profile_security.html", deleting=False, error=error), 400
+    user.password_hash = hash_password(password)
+    LoginSession.query.filter(LoginSession.user_id == user.id, LoginSession.id != g.login_id).delete()
+    AccountToken.query.filter_by(user_id=user.id, purpose="reset").delete()
+    db.session.commit()
+    flash("Password changed. Other devices have been signed out.")
+    return redirect(url_for("profile"), code=303)
+
+
+@app.route("/profile/delete", methods=["GET", "POST"])
+def delete_profile():
+    if request.method == "GET":
+        return render_template("profile_security.html", deleting=True)
+    throttle()
+    if request.form.get("confirm_delete") != "1":
+        return render_template("profile_security.html", deleting=True, error="Confirm that you want to permanently delete your account."), 400
+    lock_activity_writes()
+    user = User.query.filter_by(id=g.user_id).with_for_update().first()
+    if not password_matches(user, request.form.get("current_password", "")):
+        return render_template("profile_security.html", deleting=True, error="The current password is incorrect."), 400
+    delete_account_records(user)
+    return signed_out_response()
 
 
 def overlaps_saved_log(start, end, owner_id=None):

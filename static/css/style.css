@@ -184,6 +184,16 @@ p { color: #4a5568; margin-bottom: 1.5rem; }
 .policy-document h2 { margin: 1.3rem 0 .45rem; font-size: 1.2rem; }
 .policy-document p, .policy-document li { line-height: 1.6; }
 .policy-document ul { padding-left: 1.3rem; }
+.profile-email { margin-bottom: 1rem; overflow-wrap: anywhere; }
+.profile-email dt { font-weight: 700; margin-bottom: .25rem; }
+.profile-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
+.profile-actions .change-color { margin: 0; }
+.profile-page a.countdown-start { display: inline-block; text-decoration: none; }
+.profile-delete { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #ead8cf; }
+.profile-delete h2 { font-size: 1.1rem; margin-bottom: .45rem; }
+.profile-delete p { margin-bottom: .75rem; }
+.danger-button { background: #a0263f; }
+.danger-button:hover { background: #761a2d; }
 :focus-visible { outline: 3px solid #823657; outline-offset: 3px; }
 
 @media (prefers-reduced-motion: no-preference) {

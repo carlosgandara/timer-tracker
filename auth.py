@@ -134,6 +134,7 @@ def install_auth(app):
         login = get_login()
         if login:
             g.user_id = login.user_id
+            g.login_id = login.id
             if not db.session.get(PolicyAcceptance, (login.user_id, TERMS_VERSION, PRIVACY_VERSION)):
                 if request.is_json or request.endpoint in {"active_timer", "get_logs_by_date"}:
                     return jsonify(error="Review the account terms to continue.",
@@ -263,6 +264,15 @@ def password_error(password):
     return None
 
 
+def password_matches(user, password):
+    encoded = password.encode()
+    return user is not None and len(encoded) <= 72 and bcrypt.checkpw(encoded, user.password_hash.encode())
+
+
+def hash_password(password):
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+
+
 @auth.route("/register", methods=["GET", "POST"])
 def register():
     if request.method == "GET":
@@ -277,7 +287,7 @@ def register():
         error = "Enter a valid email address."
     if error:
         return render_form("Register", error, 400)
-    password_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+    password_hash = hash_password(password)
     insert = postgres_insert if db.engine.dialect.name == "postgresql" else sqlite_insert
     record = insert(User).values(email=email, password_hash=password_hash, verified=False)
     user_id = db.session.execute(record.on_conflict_do_update(
@@ -337,8 +347,7 @@ def login():
     user = User.query.filter_by(
         email=request.form.get("email", "").strip().lower(),
     ).with_for_update().first()
-    password = request.form.get("password", "").encode()
-    if not user or len(password) > 72 or not bcrypt.checkpw(password, user.password_hash.encode()) or not user.verified:
+    if not password_matches(user, request.form.get("password", "")) or not user.verified:
         return render_form("Sign in", "Check your email and password, and verify your email before signing in.", 401)
     secret = token_urlsafe(32)
     login_session = LoginSession(
@@ -357,6 +366,10 @@ def logout():
     if login:
         db.session.delete(login)
         db.session.commit()
+    return signed_out_response()
+
+
+def signed_out_response():
     session.clear()
     g.signed_out = True
     response = redirect(url_for("auth.login"), code=303)
@@ -393,7 +406,7 @@ def reset_password():
     if user_id is None:
         return render_form("Forgot password", "This reset link is invalid or expired. Request another one.", 400)
     user = db.session.get(User, user_id)
-    user.password_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+    user.password_hash = hash_password(password)
     LoginSession.query.filter_by(user_id=user_id).delete()
     db.session.commit()
     return render_form("Sign in", "Password updated. Sign in with your new password.")

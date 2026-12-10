@@ -16,6 +16,7 @@
             <a href="/">Timer</a>
             <a href="/dashboard">Dashboard</a>
             <a href="/settings">Settings</a>
+            <a href="{{ url_for('profile') }}">Profile</a>
             <a href="{{ url_for('export_database') }}">Export Database</a>
             <form method="post" action="{{ url_for('auth.logout') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
