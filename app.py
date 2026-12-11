@@ -19,7 +19,8 @@ from sqlalchemy.schema import CreateTable
 from uuid import uuid4
 from datetime import UTC, datetime, timedelta
 from collections import defaultdict
-from io import BytesIO
+from io import BytesIO, StringIO
+import csv
 from urllib.parse import urlsplit
 
 app = Flask(__name__)
@@ -140,6 +141,75 @@ def log():
 def log_bounds(log):
     end = log.timestamp.replace(microsecond=0)
     return end - timedelta(seconds=max(0, log.duration)), end
+
+
+@app.get("/profile/time-report")
+def time_report():
+    zone, zone_label, zone_args = dashboard_zone(request.args.get("tz"), 0)
+    today = to_local(datetime.utcnow(), zone).date()
+    period = request.args.get("period", "weekly")
+    try:
+        if period == "custom":
+            first = datetime.strptime(request.args.get("start", ""), "%Y-%m-%d").date()
+            last = datetime.strptime(request.args.get("end", ""), "%Y-%m-%d").date()
+        elif period == "yearly":
+            first, last = today.replace(month=1, day=1), today.replace(month=12, day=31)
+        elif period == "monthly":
+            first = today.replace(day=1)
+            last = (first + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+        else:
+            period = "weekly"
+            first = today - timedelta(days=today.weekday())
+            last = first + timedelta(days=6)
+        if first > last:
+            raise ValueError
+        start = local_boundary(datetime.combine(first, datetime.min.time()), zone)
+        stop = local_boundary(datetime.combine(last + timedelta(days=1), datetime.min.time()), zone)
+    except (ValueError, OverflowError):
+        return render_template("time_report.html", period="custom", first=request.args.get("start", ""),
+                               last=request.args.get("end", ""), zone_label=zone_label, zone_args=zone_args,
+                               error="Choose a valid start and end date. The end must be on or after the start."), 400
+
+    totals = defaultdict(int)
+    entries = []
+    for log in owned(Log).filter(Log.timestamp >= start).order_by(Log.timestamp, Log.id):
+        log_start, log_end = log_bounds(log)
+        begin, end = max(start, log_start), min(stop, log_end)
+        if begin >= end and not (log_start == log_end and start <= log_end < stop):
+            continue
+        seconds = int((end - begin).total_seconds())
+        activity = log.activity or log.color
+        entries.append((begin, end, activity, seconds))
+        totals[activity] += seconds
+
+    if request.args.get("format") == "csv":
+        output = StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow(("Activity", "Start time", "End time", "Duration seconds", "Time zone"))
+        for begin, end, activity, seconds in sorted(entries):
+            # Spreadsheet apps can interpret activity names as formulas.
+            if activity.lstrip().startswith(("=", "+", "-", "@")) or activity.startswith(("\t", "\r", "\n")):
+                activity = "'" + activity
+            writer.writerow((activity, to_local(begin, zone).isoformat(), to_local(end, zone).isoformat(), seconds, zone_label))
+        return send_file(BytesIO(output.getvalue().encode("utf-8-sig")), mimetype="text/csv",
+                         as_attachment=True, download_name=f"happi-rabbit-{first}-to-{last}.csv")
+
+    ranked = sorted(totals.items(), key=lambda row: (-row[1], row[0].casefold()))
+    total = sum(totals.values())
+    palette = ("#78354f", "#236962", "#ba6334", "#62508b", "#396686", "#9b4667", "#707246", "#74655e")
+    rows, chart, offset = [], [], 0
+    for index, (name, seconds) in enumerate(ranked):
+        share = seconds / total * 100 if total else 0
+        color = palette[min(index, len(palette) - 1)]
+        rows.append((name, seconds, share, color))
+        if share and index < len(palette) - 1:
+            chart.append((color, share, offset))
+            offset += share
+    if total and len(rows) >= len(palette):
+        chart.append((palette[-1], sum(row[2] for row in rows[len(palette) - 1:]), offset))
+    return render_template("time_report.html", period=period, first=first, last=last,
+                           zone_label=zone_label, zone_args=zone_args, rows=rows, chart=chart,
+                           total=total, count=len(entries))
 
 
 def lock_activity_writes():

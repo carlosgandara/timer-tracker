@@ -58,6 +58,29 @@ def submit(client, path, data=None, *, as_json=False):
 
 
 class AccountWorkflowTest(unittest.TestCase):
+    def test_time_report_exports_only_the_accounts_selected_local_dates(self):
+        first, second = app.test_client(), app.test_client()
+        self.register(first, "report-first@example.test")
+        self.register(second, "report-second@example.test")
+        with app.app_context():
+            owner = User.query.filter_by(email="report-first@example.test").one()
+            other = User.query.filter_by(email="report-second@example.test").one()
+            db.session.add_all([
+                Log(owner_id=owner.id, color="blue", activity="=Plan", duration=7200, timestamp=datetime(2026, 3, 8, 9)),
+                Log(owner_id=other.id, color="red", activity="Private activity", duration=600, timestamp=datetime(2026, 3, 8, 9)),
+            ])
+            db.session.commit()
+        path = "/profile/time-report?period=custom&start=2026-03-08&end=2026-03-08&tz=America/Los_Angeles"
+        csv_response = first.get(path + "&format=csv")
+        self.assertEqual(csv_response.status_code, 200)
+        self.assertIn(b"'=Plan,2026-03-08T00:00:00-08:00,2026-03-08T01:00:00-08:00,3600", csv_response.data)
+        self.assertNotIn(b"Private activity", csv_response.data)
+        page = first.get(path)
+        self.assertIn(b"report-chart", page.data)
+        self.assertIn(b"1h 0m 0s", page.data)
+        self.assertNotIn(b"Private activity", page.data)
+        self.assertEqual(first.get(path.replace("end=2026-03-08", "end=2026-03-07")).status_code, 400)
+
     def setUp(self):
         with app.app_context():
             AuthAttempt.query.delete()

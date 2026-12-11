@@ -1,4 +1,13 @@
 document.addEventListener('DOMContentLoaded', () => {
+    const reportLink = document.querySelector('[data-report-link]');
+    if (reportLink) {
+        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        if (zone) {
+            const destination = new URL(reportLink.href);
+            destination.searchParams.set('tz', zone);
+            reportLink.href = destination.href;
+        }
+    }
     const loading = document.querySelector('[data-navigation-loading]');
     const navigation = document.querySelector('[data-loading-navigation]');
     let loadingDelay;

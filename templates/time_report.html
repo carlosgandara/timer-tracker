@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block page_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/time-report.css') }}">{% endblock %}
+{% block content %}
+<div class="container time-report" data-private-history>
+    <form class="report-controls" method="get" action="{{ url_for('time_report') }}">
+        <a href="{{ url_for('profile') }}">Back to Profile</a>
+        {% if zone_args.tz %}<input type="hidden" name="tz" value="{{ zone_args.tz }}">{% endif %}
+        <div class="report-range">
+            <label>Period <select name="period">
+                {% for key, label in [('weekly', 'This week'), ('monthly', 'This month'), ('yearly', 'This year'), ('custom', 'Custom dates')] %}
+                <option value="{{ key }}"{% if period == key %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select></label>
+            <label>From <input type="date" name="start" value="{{ first }}"></label>
+            <label>Through <input type="date" name="end" value="{{ last }}"></label>
+        </div>
+        <p>Choose Custom dates to use From and Through.</p>
+        <div class="report-actions">
+            <button class="countdown-start" type="submit">Update Report</button>
+            <button class="countdown-start" type="submit" name="format" value="csv">Export for AI (CSV)</button>
+            {% if not error %}<button class="countdown-start" type="button" onclick="window.print()">Print / Save PDF</button>{% endif %}
+        </div>
+    </form>
+    {% if error %}
+    <p class="account-message" role="alert">{{ error }}</p>
+    {% else %}
+    <article class="report-sheet" aria-labelledby="report-title">
+        <header class="report-header">
+            <img src="{{ url_for('static', filename='rabbit.svg') }}" width="76" height="76" alt="">
+            <div><strong>Happi Rabbit</strong><h1 id="report-title">Where’d your day go?</h1>
+            <p>{{ first.strftime('%b %d, %Y') }} – {{ last.strftime('%b %d, %Y') }} · {{ zone_label }}</p></div>
+        </header>
+        <div class="report-overview">
+            {% if chart %}
+            <svg class="report-chart" viewBox="0 0 120 120" role="img" aria-label="Share of logged time by activity">
+                {% for color, share, offset in chart %}
+                <circle cx="60" cy="60" r="45" fill="none" stroke="{{ color }}" stroke-width="23"
+                        pathLength="100" stroke-dasharray="{{ share }} {{ 100 - share }}"
+                        stroke-dashoffset="{{ -offset }}" transform="rotate(-90 60 60)" />
+                {% endfor %}
+            </svg>
+            {% endif %}
+            <div><h2>Time logged</h2><strong class="report-total">{{ '%.1f' | format(total / 3600) }} h</strong>
+            <p>{{ count }} saved {{ 'entry' if count == 1 else 'entries' }} in this period</p></div>
+        </div>
+        {% if rows %}
+        <h2>Where your time went</h2>
+        <table class="report-table">
+            <thead><tr><th scope="col">Activity</th><th scope="col">Time logged</th><th scope="col">Share</th></tr></thead>
+            <tbody>{% for name, seconds, share, color in rows %}
+                <tr><th scope="row"><span class="report-swatch" style="background: {{ color }}"></span>{{ name }}</th>
+                    <td>{{ seconds // 3600 }}h {{ (seconds // 60) % 60 }}m {{ seconds % 60 }}s</td><td>{{ '%.1f' | format(share) }}%</td></tr>
+            {% endfor %}</tbody>
+        </table>
+        {% if rows | length >= 8 %}<p>Activities with the last color share one chart segment. Each activity’s time appears in the table.</p>{% endif %}
+        {% else %}<p>No time logs in this date range.</p>{% endif %}
+        <footer class="report-footer">
+            <strong>Money comes back. Time doesn’t.</strong>
+            <p>You only spend today once. Track hours like dollars. Spend time on purpose.</p>
+        </footer>
+    </article>
+    {% endif %}
+</div>
+{% endblock %}
