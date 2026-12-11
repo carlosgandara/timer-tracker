@@ -1,6 +1,10 @@
 RABBIT_ICONS = {
     "drive": "Rabbit driving", "rest": "Rabbit resting", "sleep": "Rabbit sleeping",
     "exercise": "Rabbit exercising", "work": "Rabbit working", "music": "Rabbit listening to music",
+    "vacation": "Rabbit on vacation", "business": "Business rabbit", "cooking": "Rabbit cooking",
+    "laundry": "Rabbit doing laundry", "shopping": "Rabbit shopping", "dancing": "Rabbit dancing",
+    "studying": "Rabbit studying", "cleaning": "Rabbit cleaning", "photography": "Rabbit taking photos",
+    "family": "Rabbit family time",
 }
 
 EMOJI_ICONS = {
