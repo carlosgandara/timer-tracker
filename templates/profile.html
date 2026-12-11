@@ -9,10 +9,6 @@
         <button class="countdown-start" type="submit">Sign Out</button>
     </form>
     <div class="profile-actions">
-        {% if config.NEON_AUTH_LINKING %}
-        {% if neon_linked %}<p>Google sign-in is connected to this profile.</p>
-        {% else %}<a href="{{ url_for('auth.neon_account', mode='link') }}">Link Google Account</a>{% endif %}
-        {% endif %}
         <a href="{{ url_for('change_password') }}">Change Password</a>
         <a href="{{ url_for('export_database') }}">Export Database</a>
         <a href="{{ url_for('time_report') }}" data-report-link>Time Report &amp; Export for AI</a>

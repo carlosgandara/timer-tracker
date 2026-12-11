@@ -77,7 +77,7 @@ The optional preview exercises email/password signup, sign-in, session lookup, a
 
 After setting up the local Flask environment, configure `NEON_AUTH_BASE_URL` from the linked Neon branch. Run `npm ci` and `npm run build:neon-auth`, set `NEON_AUTH_PREVIEW=1`, and start Flask with a localhost `BASE_URL`. Open `/neon-signup-preview` at that address. Leave the preview flag unset on public deployments.
 
-To test Google registration and linking, set `NEON_AUTH_LINKING=1`. New users choose **Create account with Google**, confirm the age and terms requirements, and choose their Google account. Existing users sign in with their Happi Rabbit password and choose **Profile → Link Google Account** using the same verified email. **Continue with Google** then opens that same tracker profile. Public deployment requires the built browser bundle, the website’s HTTPS origin configured as a trusted Neon domain, and the app’s own Google OAuth credentials in Neon. [Neon Google OAuth setup](https://neon.com/docs/auth/guides/setup-oauth)
+To test Google registration, set `NEON_AUTH_LINKING=1`. New users choose **Create account with Google**, confirm the age and terms requirements, and choose their Google account. **Continue with Google** signs in to an existing connected profile. Public deployment requires the built browser bundle, the website’s HTTPS origin configured as a trusted Neon domain, and the app’s own Google OAuth credentials in Neon. [Neon Google OAuth setup](https://neon.com/docs/auth/guides/setup-oauth)
 
 ### Flask deployment
 

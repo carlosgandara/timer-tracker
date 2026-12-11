@@ -13,17 +13,23 @@ export function setupGoogleSignIn(client) {
     }
 
     async function completeSignIn(policy) {
-        const { data: session, error } = await client.getSession();
+        let signedToken;
+        const { data: session, error } = await client.getSession({
+            fetchOptions: { onSuccess: ({ response }) => { signedToken = response.headers.get('set-auth-jwt'); } },
+        });
         if (error || !session?.user) throw new Error('Google sign-in did not return a session. Try again.');
-        const token = await client.token();
-        if (token.error || !token.data?.token) throw new Error('Google sign-in could not be verified. Try again.');
+        // Neon injects the signed JWT into the session returned from the OAuth exchange.
+        const token = signedToken || session.session?.token;
+        if (typeof token !== 'string' || token.split('.').length !== 3) {
+            throw new Error('Google returned without a verified session. Start Google sign-in again.');
+        }
         const response = await fetch(route, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content,
             },
-            body: JSON.stringify({ ...policy, token: token.data.token }),
+            body: JSON.stringify({ ...policy, token }),
         });
         if (response.redirected) {
             window.location.assign(response.url);

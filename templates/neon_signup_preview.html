@@ -27,11 +27,10 @@
         <div class="policy-links"><a href="{{ url_for('auth.terms') }}" target="_blank" rel="noopener">Terms of Service</a><a href="{{ url_for('auth.privacy') }}" target="_blank" rel="noopener">Privacy Policy</a></div>
     </form>
     {% endif %}
-    <button class="countdown-start" id="google-auth-button" type="button" disabled>Continue with Google</button>
-    {% set back = {'link': ('profile', 'Back to Profile'), 'signup': ('auth.register', 'Register with email'), 'signin': ('auth.login', 'Use my password')}[neon_mode] %}
-    <div class="account-links"><a href="{{ url_for(back[0]) }}">{{ back[1] }}</a></div>
+    <button class="google-auth-button" id="google-auth-button" type="button" disabled>Continue with Google</button>
+    {% if neon_mode == 'link' %}<div class="account-links"><a href="{{ url_for('profile') }}">Back to Profile</a></div>{% endif %}
     {% endif %}
     <p id="neon-auth-message" class="account-message" role="status" hidden></p>
 </div>
-<script type="module" src="{{ url_for('static', filename='js/neon-signup.bundle.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/neon-signup.bundle.js', v=2) }}"></script>
 {% endblock %}

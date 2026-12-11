@@ -253,8 +253,7 @@ def profile():
     user = db.session.get(User, g.user_id)
     if user is None:
         return signed_out_response()
-    linked = app.config["NEON_AUTH_LINKING"] and db.session.get(NeonIdentity, user.id) is not None
-    return render_template("profile.html", email=user.email, neon_linked=linked)
+    return render_template("profile.html", email=user.email)
 
 
 def import_confirmation():

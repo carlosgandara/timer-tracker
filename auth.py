@@ -506,7 +506,7 @@ def neon_account(mode):
             if len(email) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
                 return jsonify(error="Choose a Google account with a valid email address."), 400
             if User.query.filter_by(email=email).first():
-                return jsonify(error="This email already has a Happi Rabbit account. Sign in with your password and link Google in Profile."), 409
+                return jsonify(error="This email already has a Happi Rabbit account. Sign in on the main sign-in page."), 409
             try:
                 user = User(email=email, password_hash=hash_password(token_urlsafe(32)), verified=True)
                 db.session.add(user)
@@ -519,7 +519,7 @@ def neon_account(mode):
                 db.session.rollback()
                 return jsonify(error="An account was just created with this email. Try signing in instead."), 409
         if not user or not user.verified or user.email != email:
-            return jsonify(error="Sign in with your Happi Rabbit password, then link Google in Profile."), 403
+            return jsonify(error="This Google account is not connected to a Happi Rabbit profile. Use the main sign-in page or create a new account."), 403
         return start_tracker_session(user, jsonify(location=url_for("index")))
 
     user = db.session.get(User, owner_id)

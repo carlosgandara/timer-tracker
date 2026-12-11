@@ -1,5 +1,10 @@
 # Timer Tracker repository instructions
 
+## Sign-in interface
+
+- Present Google sign-in and registration as clear, professionally styled buttons with descriptive labels and visible keyboard focus.
+- Keep the Google handoff focused on Google. Keep the regular email/password form on the main sign-in page.
+
 ## Keep the app portable
 
 - Keep application code and its storage configuration independent of the hosting provider. Use the same database contract on a laptop, in Docker, on Railway, and on other hosts. Keep provider-specific setup in deployment configuration.
