@@ -3,7 +3,7 @@
 {% block content %}
 <div class="container time-report" data-private-history>
     <form class="report-controls" method="get" action="{{ url_for('time_report') }}">
-        <a href="{{ url_for('profile') }}">Back to Profile</a>
+        <a href="{{ url_for('profile') }}">Back to You</a>
         {% if zone_args.tz %}<input type="hidden" name="tz" value="{{ zone_args.tz }}">{% endif %}
         <div class="report-range">
             <label>Period <select name="period">

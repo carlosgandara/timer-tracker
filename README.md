@@ -1,6 +1,6 @@
 # Happi Rabbit
 
-Happi Rabbit is a web app for tracking how you spend your time. Tap a color to start a stopwatch or countdown, then see what you logged on your weekly Dashboard. Each person has a private account with their own activities, timers, logs, and exports.
+Happi Rabbit is a web app for tracking how you spend your time. Tap a color to start a stopwatch or countdown, then see what you logged on your Weekly Journal. Each person has a private account with their own activities, timers, logs, and exports.
 
 [Open Happi Rabbit](https://timer-tracker-production.up.railway.app/) · [Create an account](https://timer-tracker-production.up.railway.app/register)
 
@@ -9,9 +9,9 @@ Happi Rabbit is a web app for tracking how you spend your time. Tap a color to s
 | Screen | What it does |
 | --- | --- |
 | **Timer** | Tap an activity to start the default Stopwatch immediately. Press **Stop** to save the elapsed time. For a countdown, select **Timer**, choose an activity, and swipe the duration slider from 1 to 60 minutes. Releasing the slider after a swipe starts the countdown. You can also set it by keyboard and press **Start**. |
-| **Dashboard** | Review Monday–Sunday logs with start times, end times, activity names, daily totals, and a weekly summary. Choose a different week and year to see earlier entries. |
-| **Settings** | Add, rename, recolor, or remove activities. Your saved activities are available in the Stopwatch, countdown, and manual entry form. |
-| **Profile** | See your sign-in email, sign out, change your password, export tracker data, or permanently delete your account. |
+| **Weekly Journal** | Review Monday–Sunday logs with start times, end times, activity names, daily totals, and a weekly summary. Choose a different week and year to see earlier entries. |
+| **Activity** | Add, rename, recolor, add icons to, or remove activities. Your saved activities are available in the Stopwatch, countdown, and manual entry form. |
+| **You** | See your sign-in email, sign out, change your password, export tracker data, or permanently delete your account. |
 
 ### Tracking time
 
@@ -23,16 +23,16 @@ Happi holds a stopwatch in the activity’s color while you track. When the save
 
 ### Reviewing and correcting a week
 
-The Dashboard shows the browser’s named time zone beside **Your Week**. Timestamps are stored in UTC, then shown in local time using the daylight-saving rules for each date. A one-hour session stays one hour when viewed from another time zone, even if it moves to another day. Overnight sessions are split at local midnight. For example, Wednesday 11 PM to Thursday 1 AM normally shows one hour on each day. Selecting **×** on either portion deletes the whole saved session after confirmation.
+The Weekly Journal shows the browser’s named time zone beside its heading. Timestamps are stored in UTC, then shown in local time using the daylight-saving rules for each date. A one-hour session stays one hour when viewed from another time zone, even if it moves to another day. Overnight sessions are split at local midnight. For example, Wednesday 11 PM to Thursday 1 AM normally shows one hour on each day. Selecting **×** on either portion deletes the whole saved session after confirmation.
 
 Use the **+** beside a date to add time you forgot to track. Choose an open slot, keep or adjust its start and end times, select a saved activity, and choose **Add**. Dates without an available slot have no **+**. The server checks that the entry is in the past and does not overlap a saved log or running timer.
 
 ### Accounts and your data
 
 - **Registration** requires confirmation that you are 18 or older, agreement to the Terms of Service, and acknowledgment of the Privacy Policy. Open the verification email and choose **Verify my email** within one hour. Password reset uses a separate link that lasts 15 minutes.
-- **Change Password** in Profile asks for your current password and the new password twice. This device stays signed in, and other devices are signed out.
+- **Change Password** on the **You** page asks for your current password and the new password twice. This device stays signed in, and other devices are signed out.
 - **Export Database** downloads a SQLite file with your activities, time logs, and active timer state. The export excludes passwords, account credentials, and login sessions. Keep downloaded copies private.
-- **Import Database** previews a SQLite export in Profile. If it covers dates you already logged, download a fresh backup and confirm before replacing those dates. Dates follow your Dashboard time zone. The app preserves records outside the matching dates, adds missing activities, and keeps your existing settings for activities with the same name. An active timer in the file is skipped.
+- **Import Database** previews a SQLite export on the **You** page. If it covers dates you already logged, download a fresh backup and confirm before replacing those dates. Dates follow your Weekly Journal time zone. The app preserves records outside the matching dates, adds missing activities, and keeps your existing settings for activities with the same name. An active timer in the file is skipped.
 - **Delete Account** asks for your current password and a final confirmation. It removes your account, activities, logs, and active timer from the live database and signs you out on all devices. The Privacy Policy explains recovery copies and how to ask for help.
 
 [Terms of Service](https://timer-tracker-production.up.railway.app/terms) · [Privacy Policy](https://timer-tracker-production.up.railway.app/privacy)
@@ -67,7 +67,7 @@ python -m flask --app app run
 
 Open [the local app](http://127.0.0.1:5000). Without `DATABASE_URL`, first startup initializes `accounts.db` in the repository directory. Clear `INITIALIZE_DATABASE` after setup. To test real registration locally, configure `BREVO_API_KEY` and a verified `EMAIL_FROM`. Keep local secrets in an ignored `.env` file or your shell environment.
 
-Run `python -m unittest discover -s tests -v` for the account, timer, and Dashboard tests. They use a temporary SQLite database and mock email delivery. To run them against PostgreSQL, set `TIMER_TRACKER_TEST_DATABASE_URL` to a new, empty loopback PostgreSQL database whose name starts with `timer_tracker_test`.
+Run `python -m unittest discover -s tests -v` for the account, timer, and Weekly Journal tests. They use a temporary SQLite database and mock email delivery. To run them against PostgreSQL, set `TIMER_TRACKER_TEST_DATABASE_URL` to a new, empty loopback PostgreSQL database whose name starts with `timer_tracker_test`.
 
 ## Deploy on another server
 
@@ -102,5 +102,5 @@ Check `/health`, then verify sign-in, existing activities and logs, and registra
 
 ## Data operations
 
-- **Import a tracker export.** First verify the SQLite file with `PRAGMA integrity_check`, then register and verify a destination account with only its default activities. With the destination database configured, run `python -m flask --app app import-tracker PATH_TO_BACKUP --email OWNER_EMAIL`. Rehearse on a disposable database first. Afterward compare the reported counts, Dashboard entries, and a fresh export. Repeating the same import into the same account is a no-op.
+- **Import a tracker export.** First verify the SQLite file with `PRAGMA integrity_check`, then register and verify a destination account with only its default activities. With the destination database configured, run `python -m flask --app app import-tracker PATH_TO_BACKUP --email OWNER_EMAIL`. Rehearse on a disposable database first. Afterward compare the reported counts, Weekly Journal entries, and a fresh export. Repeating the same import into the same account is a no-op.
 - **Handle an emailed closure request.** Verify it through the registered email and give the user a chance to export their data. Check for legal or security holds. For a verified request, the operator can run `python -m flask --app app close-account OWNER_EMAIL` with the correct database configured. The command asks for confirmation, then removes the live account and associated records in one transaction. Record completion privately so the deletion can be reapplied if an older backup is restored.

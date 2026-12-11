@@ -17,7 +17,7 @@
     <button class="countdown-start" id="neon-auth-signout" type="button" hidden>Sign out</button>
     {% else %}
     {% if neon_mode == 'link' %}<p>Choose the Google account with the same email as your Happi Rabbit profile.</p>
-    {% elif neon_mode == 'signin' %}<p>Use the Google account you linked from Profile.</p>{% endif %}
+    {% elif neon_mode == 'signin' %}<p>Choose the Google account you used to register.</p>{% endif %}
     {% if neon_mode == 'signup' %}
     <form id="google-signup-policy" class="account-form" method="post" hidden>
         <h2>Finish setting up your account</h2>
@@ -38,7 +38,7 @@
         <button class="google-auth-button" type="submit"><img src="{{ url_for('static', filename='google-g.svg') }}" width="18" height="18" alt="">Create account with Google</button>
     </form>
     {% endif %}
-    {% if neon_mode == 'link' %}<div class="account-links"><a href="{{ url_for('profile') }}">Back to Profile</a></div>{% endif %}
+    {% if neon_mode == 'link' %}<div class="account-links"><a href="{{ url_for('profile') }}">Back to You</a></div>{% endif %}
     {% endif %}
     <p id="neon-auth-message" class="account-message" role="status" hidden></p>
 </div>

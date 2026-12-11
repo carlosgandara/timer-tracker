@@ -15,9 +15,9 @@
         {% if g.user_id %}
         <div class="nav-links">
             <a href="/">Timer</a>
-            <a href="{{ url_for('dashboard') }}" data-dashboard-link>Dashboard</a>
-            <a href="/settings">Settings</a>
-            <a href="{{ url_for('profile') }}">Profile</a>
+            <a href="{{ url_for('dashboard') }}" data-dashboard-link>Weekly Journal</a>
+            <a href="/settings">Activity</a>
+            <a href="{{ url_for('profile') }}">You</a>
         </div>
         {% endif %}
     </nav>
