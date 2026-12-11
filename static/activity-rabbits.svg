@@ -134,13 +134,15 @@
     </g>
   </symbol>
   <symbol id="doing-nothing" viewBox="0 0 64 64">
-    <use href="#head" transform="translate(0 2)"/>
     <g stroke="#392439" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M9 56h39m-33 0v-7m26 7v-7" fill="none"/>
-      <ellipse cx="20" cy="49" rx="5" ry="4" fill="#fff4e7"/>
-      <ellipse cx="35" cy="49" rx="5" ry="4" fill="#fff4e7"/>
-      <circle cx="51" cy="19" r="10" fill="#f6ba70"/>
-      <path d="M51 13v6l4 2" fill="none"/>
+      <path d="M9 58q1-13 12-20h18q11 8 13 20z" fill="#514259"/>
+      <path d="M15 23q-6-15 1-19 6-2 10 14l4-1q4-15 10-13 7 3 0 18 9 7 8 16-2 9-19 9T10 37q-1-8 5-14z" fill="#342839"/>
+      <path d="M17 32q7-11 23-4 4 6 0 12-13 6-23-2z" fill="#e7e0ed"/>
+      <path d="M22 32h4m7 0h3m-9 6h4" fill="none"/>
+      <path d="M47 37v-4h7v4" fill="none"/>
+      <circle cx="50" cy="48" r="11" fill="#efa991"/>
+      <circle cx="50" cy="48" r="7" fill="#fff9ed" stroke-width="1.5"/>
+      <path d="M50 43v5l3 2" fill="none" stroke-width="1.5"/>
     </g>
   </symbol>
   <symbol id="praying" viewBox="0 0 64 64">
