@@ -184,10 +184,13 @@ p { color: #4a5568; margin-bottom: 1.5rem; }
 .policy-document h2 { margin: 1.3rem 0 .45rem; font-size: 1.2rem; }
 .policy-document p, .policy-document li { line-height: 1.6; }
 .policy-document ul { padding-left: 1.3rem; }
-.profile-email { margin-bottom: 1rem; overflow-wrap: anywhere; }
-.profile-email dt { font-weight: 700; margin-bottom: .25rem; }
-.profile-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
-.profile-actions .change-color { margin: 0; }
+.profile-email { margin-bottom: 1rem; padding: .8rem 1rem; border-radius: 10px; background: #fff1e6; overflow-wrap: anywhere; }
+.profile-email dt { font-size: .9rem; font-weight: 700; margin-bottom: .25rem; }
+.profile-signout button { width: 100%; min-height: 48px; background: #17635d; font-weight: 700; }
+.profile-signout button:hover { background: #114d48; }
+.profile-actions { display: grid; gap: .4rem; margin-top: .85rem; }
+.profile-actions a { display: block; padding: .7rem .85rem; border: 1px solid #ead8cf; border-radius: 8px; color: #59243d; font-weight: 600; text-decoration: none; }
+.profile-actions a:hover { background: #fff1e6; }
 .profile-page a.countdown-start { display: inline-block; text-decoration: none; }
 .profile-delete { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #ead8cf; }
 .profile-delete h2 { font-size: 1.1rem; margin-bottom: .45rem; }

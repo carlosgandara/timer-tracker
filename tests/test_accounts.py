@@ -41,6 +41,7 @@ os.environ.update({
 
 from app import app
 from auth import digest, PRIVACY_VERSION, TERMS_VERSION
+from dashboard_time import dashboard_zone, gap_input_time
 from models import AccountToken, Countdown, Log, PolicyAcceptance, User, db
 
 
@@ -147,6 +148,53 @@ class AccountWorkflowTest(unittest.TestCase):
             self.assertGreater(remaining, timedelta(minutes=59))
             self.assertLessEqual(remaining, timedelta(hours=1))
 
+    def test_dashboard_named_zones_keep_elapsed_time_across_clock_changes(self):
+        client = app.test_client()
+        email = "timezone@example.test"
+        self.register(client, email)
+        spring = datetime(2026, 3, 8, 10, 30)
+        fall = datetime(2026, 11, 1, 9, 30)
+        midnight = datetime(2026, 3, 7, 8, 30)
+        with app.app_context():
+            owner_id = User.query.filter_by(email=email).one().id
+            db.session.add_all(Log(owner_id=owner_id, color="blue", activity="Work", duration=3600, timestamp=end)
+                               for end in (spring, fall, midnight))
+            db.session.commit()
+
+        week = spring.isocalendar().week
+        pacific = client.get(f"/dashboard?year=2026&week={week}&tz=America/Los_Angeles").data
+        eastern = client.get(f"/dashboard?year=2026&week={week}&tz=America/New_York").data
+        fallback = client.get(f"/dashboard?year=2026&week={week}&offset=480").data
+        self.assertIn(b"America/Los_Angeles", pacific)
+        self.assertIn(b"01:30 AM PST", pacific)
+        self.assertIn(b"03:30 AM PDT", pacific)
+        self.assertEqual(pacific.count(b">30.0m</span>"), 2)
+        self.assertEqual(pacific.count(b">60.0m</span>"), 1)
+        self.assertIn(b"America/New_York", eastern)
+        self.assertEqual(eastern.count(b">60.0m</span>"), 2)
+        self.assertIn(b"02:30 AM", fallback)
+        autumn = client.get(f"/dashboard?year=2026&week={fall.isocalendar().week}&tz=America/Los_Angeles").data
+        self.assertIn(b"01:30 AM PDT", autumn)
+        self.assertIn(b"01:30 AM PST", autumn)
+        self.assertIn(b">60.0m</span>", autumn)
+
+        zone, _, _ = dashboard_zone("America/Los_Angeles", 0)
+        day = datetime(2026, 3, 8)
+        gap = (datetime(2026, 3, 8, 8), datetime(2026, 3, 9, 7))
+        with self.assertRaises(ValueError):
+            gap_input_time(day, datetime.strptime("02:30", "%H:%M").time(), zone, gap)
+        self.assertEqual(gap_input_time(day, datetime.min.time(), zone, gap, end=True), gap[1])
+        response = submit(client, "/dashboard/logs/add?tz=America/Los_Angeles", {
+            "date": "2026-03-08", "gap": "2026-03-08T11:00:00+00:00/2026-03-09T07:00:00+00:00",
+            "start_time": "04:00", "end_time": "04:30", "color": "red",
+        })
+        self.assertIn("tz=America/Los_Angeles", response.location)
+        self.assertNotIn("gap_error", response.location)
+        with app.app_context():
+            log = Log.query.filter_by(owner_id=owner_id, color="red").one()
+            self.assertEqual(log.timestamp, datetime(2026, 3, 8, 11, 30))
+            self.assertEqual(log.duration, 1800)
+
     def test_profile_password_and_account_deletion(self):
         client, other, anonymous = [app.test_client() for _ in range(3)]
         email = "profile@example.test"
@@ -218,6 +266,13 @@ class AccountWorkflowTest(unittest.TestCase):
         with app.app_context():
             owner = User.query.filter_by(email="first@example.test").one()
             log_id = Log.query.filter_by(owner_id=owner.id).one().id
+        log_action = f"/dashboard/logs/{log_id}/delete".encode()
+        for browser in (first, second):
+            loading = browser.get("/dashboard")
+            self.assertNotIn(log_action, loading.data)
+            self.assertIn(b"Loading your week", loading.data)
+        self.assertIn(log_action, first.get("/dashboard?offset=0").data)
+        self.assertNotIn(log_action, second.get("/dashboard?offset=0").data)
         self.assertEqual(submit(second, f"/dashboard/logs/{log_id}/delete").status_code, 303)
 
         countdown = submit(second, "/start", {"color": "red", "minutes": 1}, as_json=True)

@@ -5,6 +5,7 @@ from models import (
     TimerSession, TrackerImport, User, next_timer_id,
 )
 from auth import hash_password, install_auth, password_error, password_matches, signed_out_response, throttle
+from dashboard_time import dashboard_zone, gap_input_time, local_boundary, to_local, to_utc
 from tracker_backup import export_tracker, import_tracker
 import click
 from pathlib import Path
@@ -12,7 +13,7 @@ from sqlalchemy import inspect, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.schema import CreateTable
 from uuid import uuid4
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from collections import defaultdict
 from io import BytesIO
 from urllib.parse import urlsplit
@@ -237,9 +238,9 @@ def overlaps_active_timer(start, end):
     )
 
 
-def available_gaps(day, logs, now):
-    end_of_day = min(day + timedelta(days=1), now.replace(second=0, microsecond=0))
-    cursor = day
+def available_gaps(day_start, day_end, logs, now):
+    end_of_day = min(day_end, now.replace(second=0, microsecond=0))
+    cursor = day_start
     gaps = []
     for log in logs:
         if log["duration"] <= 0:
@@ -257,28 +258,26 @@ def available_gaps(day, logs, now):
 
 @app.route("/dashboard")
 def dashboard():
-    offset_minutes = request.args.get("offset", 0, type=int)
-    if not -1440 < offset_minutes < 1440:
-        offset_minutes = 0
-    offset_delta = timedelta(minutes=offset_minutes)
+    if "offset" not in request.args and "tz" not in request.args:
+        return render_template("dashboard.html", awaiting_timezone=True)
+    zone, zone_label, zone_args = dashboard_zone(request.args.get("tz"), request.args.get("offset", 0, type=int))
     week_param = request.args.get("week")
     year_param = request.args.get("year")
 
     now_utc = datetime.utcnow()
-    now_local = now_utc - offset_delta
+    now_local = to_local(now_utc, zone)
     current_year, current_week, _ = now_local.isocalendar()
 
     try:
         selected_week = int(week_param) if week_param else current_week
         selected_year = int(year_param) if year_param else current_year
         monday_local = datetime.fromisocalendar(selected_year, selected_week, 1)
-        next_monday_local = monday_local + timedelta(days=7)
-        monday_utc = monday_local + offset_delta
+        monday_utc = local_boundary(monday_local, zone)
+        local_boundary(monday_local + timedelta(days=7), zone)
     except (ValueError, OverflowError):
         selected_year, selected_week = current_year, current_week
         monday_local = datetime.fromisocalendar(selected_year, selected_week, 1)
-        next_monday_local = monday_local + timedelta(days=7)
-        monday_utc = monday_local + offset_delta
+        monday_utc = local_boundary(monday_local, zone)
 
     # Logs can end after this week and still contribute time to it.
     logs = owned(Log).filter(Log.timestamp >= monday_utc).order_by(Log.timestamp.asc()).all()
@@ -287,9 +286,14 @@ def dashboard():
     for i in range(7):
         day = monday_local + timedelta(days=i)
         day_str = day.strftime("%Y-%m-%d")
+        day_start = local_boundary(day, zone)
+        day_end = local_boundary(day + timedelta(days=1), zone)
+        show_zone = to_local(day_start, zone).utcoffset() != to_local(day_end, zone).utcoffset()
         days_data[day_str] = {
             "date": day.strftime("%A, %B %d"),
-            "midnight": day,
+            "start": day_start,
+            "end": day_end,
+            "time_format": "%I:%M %p %Z" if show_zone else "%I:%M %p",
             "logs": []
         }
 
@@ -297,24 +301,19 @@ def dashboard():
     color_maps = {color_map.color: color_map for color_map in owned(ColorMap).all()}
     for log in logs:
         start_utc, end_utc = log_bounds(log)
-        start, end = start_utc - offset_delta, end_utc - offset_delta
-        segment_start = max(start, monday_local)
-        visible_end = min(end, next_monday_local)
         color_map = color_maps.get(log.color)
-        segments = []
-        if log.duration <= 0 and monday_local <= end < next_monday_local:
-            segments.append((end, log.duration))
-        while segment_start < visible_end:
-            midnight = datetime.combine(segment_start.date() + timedelta(days=1), datetime.min.time())
-            segment_end = min(midnight, visible_end)
-            segments.append((segment_start, int((segment_end - segment_start).total_seconds())))
-            segment_start = segment_end
-        for timestamp, seconds in segments:
-            days_data[timestamp.date().isoformat()]["logs"].append({
+        for day in days_data.values():
+            segment_start, segment_end = max(start_utc, day["start"]), min(end_utc, day["end"])
+            if log.duration <= 0 and day["start"] <= end_utc < day["end"]:
+                segment_start = segment_end = end_utc
+            elif segment_start >= segment_end:
+                continue
+            seconds = int((segment_end - segment_start).total_seconds())
+            day["logs"].append({
                 "id": log.id,
-                "timestamp": timestamp,
-                "time": timestamp.strftime("%I:%M %p"),
-                "end_time": (timestamp + timedelta(seconds=max(seconds, 0))).strftime("%I:%M %p"),
+                "timestamp": segment_start,
+                "time": to_local(segment_start, zone).strftime(day["time_format"]),
+                "end_time": to_local(segment_end, zone).strftime(day["time_format"]),
                 "hex_code": color_map.hex_code if color_map else "#cccccc",
                 "activity": log.activity or log.color,
                 "duration": seconds,
@@ -327,7 +326,14 @@ def dashboard():
         total_minutes = sum(log["duration"] for log in day["logs"]) / 60
         day["total"] = round(total_minutes, 1)
         day["total_hours"], day["remaining_minutes"] = divmod(round(total_minutes), 60)
-        day["gaps"] = available_gaps(day["midnight"], day["logs"], now_local)
+        day["gaps"] = [
+            {
+                "value": f"{start.replace(tzinfo=UTC).isoformat()}/{end.replace(tzinfo=UTC).isoformat()}",
+                "start": to_local(start, zone),
+                "end": to_local(end, zone),
+            }
+            for start, end in available_gaps(day["start"], day["end"], day["logs"], now_utc)
+        ]
 
     summary_list = []
     total_seconds = sum(summary.values())
@@ -362,34 +368,34 @@ def dashboard():
         selected_week=selected_week,
         selected_year=selected_year,
         years=years,
-        offset=offset_minutes
+        zone_label=zone_label,
+        zone_args=zone_args,
     )
 
 @app.post("/dashboard/logs/add")
 def add_dashboard_log():
-    offset = request.args.get("offset", 0, type=int)
+    zone, _, zone_args = dashboard_zone(request.args.get("tz"), request.args.get("offset", 0, type=int))
     try:
         date = datetime.fromisoformat(request.form["date"])
         day = datetime.combine(date.date(), datetime.min.time())
         start_text, end_text = request.form["gap"].split("/")
-        gap_start = datetime.fromisoformat(start_text)
-        gap_end = datetime.fromisoformat(end_text)
-        start = datetime.combine(day, datetime.strptime(request.form["start_time"], "%H:%M").time())
-        end = datetime.combine(day, datetime.strptime(request.form["end_time"], "%H:%M").time())
-        next_day = day + timedelta(days=1)
-        if end == day and gap_end == next_day:
-            end = next_day
-        offset_delta = timedelta(minutes=offset)
-        if not -1440 < offset < 1440 or not day <= gap_start <= start < end <= gap_end <= next_day:
+        gap_start, gap_end = map(datetime.fromisoformat, (start_text, end_text))
+        gap_start = to_utc(gap_start) if gap_start.tzinfo else local_boundary(gap_start, zone)
+        gap_end = to_utc(gap_end) if gap_end.tzinfo else local_boundary(gap_end, zone)
+        start = datetime.strptime(request.form["start_time"], "%H:%M").time()
+        end = datetime.strptime(request.form["end_time"], "%H:%M").time()
+        if not local_boundary(day, zone) <= gap_start < gap_end <= local_boundary(day + timedelta(days=1), zone):
             raise ValueError
-        start_utc, end_utc = start + offset_delta, end + offset_delta
+        gap = (gap_start, gap_end)
+        start_utc = gap_input_time(day, start, zone, gap)
+        end_utc = gap_input_time(day, end, zone, gap, end=True)
         if end_utc > datetime.utcnow() or end_utc - start_utc < timedelta(minutes=1):
             raise ValueError
     except (KeyError, ValueError, TypeError, OverflowError):
-        return redirect(url_for("dashboard", gap_error=1), code=303)
+        return redirect(url_for("dashboard", gap_error=1, **zone_args), code=303)
 
     year, week, _ = day.isocalendar()
-    target = {"year": year, "week": week, "offset": offset}
+    target = {"year": year, "week": week, **zone_args}
     lock_activity_writes()
     activity = owned(ColorMap).filter_by(color=request.form.get("color")).first()
     if not activity or overlaps_saved_log(start_utc, end_utc) or overlaps_active_timer(start_utc, end_utc):
@@ -411,11 +417,12 @@ def delete_dashboard_log(log_id):
     lock_activity_writes()
     owned(Log).filter_by(id=log_id).delete()
     db.session.commit()
+    _, _, zone_args = dashboard_zone(request.args.get("tz"), request.args.get("offset", 0, type=int))
     return redirect(url_for(
         "dashboard",
         week=request.args.get("week", type=int),
         year=request.args.get("year", type=int),
-        offset=request.args.get("offset", type=int),
+        **zone_args,
     ), code=303)
 
 

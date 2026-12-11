@@ -4,13 +4,13 @@
     <h1>Profile</h1>
     {% for message in get_flashed_messages() %}<p class="account-message" role="status">{{ message }}</p>{% endfor %}
     <dl class="profile-email"><dt>Account email</dt><dd>{{ email }}</dd></dl>
+    <form class="profile-signout" method="post" action="{{ url_for('auth.logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="countdown-start" type="submit">Sign Out</button>
+    </form>
     <div class="profile-actions">
-        <form method="post" action="{{ url_for('auth.logout') }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="change-color" type="submit">Sign Out</button>
-        </form>
-        <a class="countdown-start" href="{{ url_for('change_password') }}">Change Password</a>
-        <a class="change-color" href="{{ url_for('export_database') }}">Export Database</a>
+        <a href="{{ url_for('change_password') }}">Change Password</a>
+        <a href="{{ url_for('export_database') }}">Export Database</a>
     </div>
     <section class="profile-delete">
         <h2>Delete Account</h2>

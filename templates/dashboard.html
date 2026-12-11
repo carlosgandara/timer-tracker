@@ -3,8 +3,16 @@
 
 {% block content %}
 <div class="container">
-    <header class="rabbit-page-heading"><h1>Your Week</h1>{{ rabbit_scene() }}</header>
+    <header class="rabbit-page-heading">
+        <div><h1>Your Week</h1>{% if zone_label %}<span class="dashboard-zone">{{ zone_label }}</span>{% endif %}</div>
+        {{ rabbit_scene() }}
+    </header>
 
+    {% if awaiting_timezone %}
+    <p role="status">Loading your week…</p>
+    <noscript><p><a href="{{ url_for('dashboard', offset=0, week=request.args.get('week'), year=request.args.get('year')) }}">View your week in UTC</a></p></noscript>
+    {% else %}
+    <div id="dashboard-content">
     <!-- Week Selector -->
     <form method="GET" action="/dashboard" class="week-selector" id="week-form">
         <label for="week">Week:</label>
@@ -15,7 +23,7 @@
                 <option value="{{ y }}" {% if y == selected_year %}selected{% endif %}>{{ y }}</option>
             {% endfor %}
         </select>
-        <input type="hidden" name="offset" id="offset-field" value="{{ offset }}">
+        {% for key, value in zone_args.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
         <button type="submit" class="btn-go">Go</button>
     </form>
 
@@ -33,28 +41,28 @@
                 {% if day_data.gaps and activities %}
                 <details class="gap-entry">
                     <summary aria-label="Add a missing entry for {{ day_data.date }}" title="Add a missing entry">+</summary>
-                    <form method="POST" action="{{ url_for('add_dashboard_log', offset=offset) }}" class="gap-form">
+                    <form method="POST" action="{{ url_for('add_dashboard_log', **zone_args) }}" class="gap-form">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <input type="hidden" name="date" value="{{ day_key }}">
                         <label>
                             Open time
                             <select name="gap" required>
-                                {% for start, end in day_data.gaps %}
-                                <option value="{{ start.isoformat() }}/{{ end.isoformat() }}"
-                                        data-start="{{ start.strftime('%H:%M') }}"
-                                        data-end="{{ end.strftime('%H:%M') }}">
-                                    {{ start.strftime('%I:%M %p') }}–{{ 'Midnight (next day)' if end.date() != start.date() else end.strftime('%I:%M %p') }}
+                                {% for gap in day_data.gaps %}
+                                <option value="{{ gap.value }}"
+                                        data-start="{{ gap.start.strftime('%H:%M') }}"
+                                        data-end="{{ gap.end.strftime('%H:%M') }}">
+                                    {{ gap.start.strftime(day_data.time_format) }}–{{ 'Midnight (next day)' if gap.end.date() != gap.start.date() else gap.end.strftime(day_data.time_format) }}
                                 </option>
                                 {% endfor %}
                             </select>
                         </label>
                         <label>
                             Start time
-                            <input type="time" name="start_time" value="{{ day_data.gaps[0][0].strftime('%H:%M') }}" required>
+                            <input type="time" name="start_time" value="{{ day_data.gaps[0].start.strftime('%H:%M') }}" required>
                         </label>
                         <label>
                             End time
-                            <input type="time" name="end_time" value="{{ day_data.gaps[0][1].strftime('%H:%M') }}" required>
+                            <input type="time" name="end_time" value="{{ day_data.gaps[0].end.strftime('%H:%M') }}" required>
                         </label>
                         <label>
                             Activity
@@ -84,7 +92,7 @@
                         <span class="log-activity">{{ log.activity[:3] }}</span>
                         <span class="log-duration">{{ log.duration_min }}m</span>
                         <form method="POST"
-                              action="{{ url_for('delete_dashboard_log', log_id=log.id, week=selected_week, year=selected_year, offset=offset) }}"
+                              action="{{ url_for('delete_dashboard_log', log_id=log.id, week=selected_week, year=selected_year, **zone_args) }}"
                               onsubmit="return confirm('Remove this entire timer log from the dashboard?');">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <button type="submit" class="log-delete" aria-label="Remove {{ log.activity }} entry at {{ log.time }}" title="Remove entry">×</button>
@@ -123,17 +131,19 @@
         </div>
         <p class="total-label">Total: {{ total_hours }} hours logged this week.</p>
     </div>
+    </div>
+    {% endif %}
 </div>
 
 <script>
     document.addEventListener('DOMContentLoaded', function() {
-        const offset = new Date().getTimezoneOffset();
-        document.getElementById('offset-field').value = offset;
-        const urlParams = new URLSearchParams(window.location.search);
-        if (!urlParams.has('offset')) {
-            const week = urlParams.get('week') || {{ selected_week }};
-            const year = urlParams.get('year') || {{ selected_year }};
-            window.location.href = window.location.pathname + '?week=' + week + '&year=' + year + '&offset=' + offset;
+        if (!document.getElementById('dashboard-content')) {
+            const destination = new URL(window.location.href);
+            const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+            if (zone) destination.searchParams.set('tz', zone);
+            else destination.searchParams.set('offset', new Date().getTimezoneOffset());
+            window.location.replace(destination);
+            return;
         }
         document.querySelectorAll('.gap-form').forEach(form => {
             const gap = form.elements.namedItem('gap');
@@ -144,11 +154,19 @@
             });
         });
     });
+    window.addEventListener('pagehide', () => {
+        const content = document.getElementById('dashboard-content');
+        if (content) content.hidden = true;
+    });
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) window.location.reload();
+    });
 </script>
 
 <style>
     .container { max-width: 1200px; margin: 2rem auto; padding: 0 1rem; }
     h1 { font-size: 2rem; margin-bottom: 0.5rem; }
+    .dashboard-zone { display: block; color: #645261; font-size: .9rem; overflow-wrap: anywhere; }
 
     .week-selector {
         display: flex;
