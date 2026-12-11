@@ -20,10 +20,12 @@
     </summary>
     <fieldset class="activity-icon-panel">
         <legend>Activity icon</legend>
+        {# Preserve an old Car selection when the user edits other activity details. #}
+        {% if selected == '🚗' %}<input type="radio" name="icon" value="{{ selected }}" checked hidden>{% endif %}
         <div class="activity-icon-grid">
             {{ icon_choice('', 'No icon', selected) }}
             {% for value, label in rabbit_icons.items() %}{{ icon_choice(value, label, selected) }}{% endfor %}
-            {% for value, label in emoji_icons.items() %}{{ icon_choice(value, label, selected) }}{% endfor %}
+            {% for value, label in emoji_icons.items() if value != '🚗' %}{{ icon_choice(value, label, selected) }}{% endfor %}
         </div>
     </fieldset>
 </details>
