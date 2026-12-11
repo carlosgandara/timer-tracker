@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_rabbit_scene.html" import rabbit_scene %}
+{% from "_activity_icon.html" import activity_icon %}
 
 {% block content %}
 <div class="container">
@@ -88,7 +89,11 @@
                             {{ log.time }}<br>
                             <span class="log-end-time">– {{ log.end_time }}</span>
                         </span>
+                        {% if log.icon %}
+                        {{ activity_icon(log.icon) }}
+                        {% else %}
                         <span class="log-dot" style="background-color: {{ log.hex_code }};"></span>
+                        {% endif %}
                         <span class="log-activity">{{ log.activity[:3] }}</span>
                         <span class="log-duration">{{ log.duration_min }}m</span>
                         <form method="POST"
@@ -271,6 +276,8 @@
         flex-shrink: 0;
         border: 1px solid #e2e8f0;
     }
+    .day-logs .activity-icon { width: 1rem; height: 1rem; }
+    .day-logs .activity-emoji { font-size: .85rem; line-height: 1rem; }
     .log-activity {
         flex: 1;
         font-weight: 500;

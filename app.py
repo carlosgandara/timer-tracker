@@ -482,6 +482,7 @@ def dashboard():
                 "time": to_local(segment_start, zone).strftime(day["time_format"]),
                 "end_time": to_local(segment_end, zone).strftime(day["time_format"]),
                 "hex_code": color_map.hex_code if color_map else "#cccccc",
+                "icon": color_map.icon if color_map else None,
                 "activity": log.activity or log.color,
                 "duration": seconds,
                 "duration_min": round(seconds / 60, 1),

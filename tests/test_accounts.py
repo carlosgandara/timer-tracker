@@ -64,6 +64,8 @@ class AccountWorkflowTest(unittest.TestCase):
         self.assertEqual(submit(client, "/settings", {"action": "add", "color": "drive", "activity": "Drive",
                                                       "hex_code": "#4579bc", "icon": "drive"}).status_code, 302)
         self.assertIn(b"activity-rabbits.svg#drive", client.get("/").data)
+        self.assertEqual(submit(client, "/log", {"color": "drive", "duration": 30}, as_json=True).status_code, 200)
+        self.assertIn(b"activity-rabbits.svg#drive", client.get("/dashboard?offset=0").data)
         with app.app_context():
             owner = User.query.filter_by(email="icon-workflow@example.test").one()
             color_id = ColorMap.query.filter_by(owner_id=owner.id, color="drive").one().id
@@ -74,6 +76,9 @@ class AccountWorkflowTest(unittest.TestCase):
             self.assertEqual(snapshot.execute("SELECT icon FROM color_maps WHERE color='drive'").fetchone(), ("🚗",))
         submit(client, "/settings", {**edit, "icon": ""})
         self.assertNotIn(b"activity-rabbits.svg#drive", client.get("/").data)
+        journal = client.get("/dashboard?offset=0").data
+        self.assertNotIn(b"activity-rabbits.svg#drive", journal)
+        self.assertIn(b'<span class="log-dot"', journal)
 
     def test_email_registration_and_login_workflow(self):
         client = app.test_client()
