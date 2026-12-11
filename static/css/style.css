@@ -34,8 +34,19 @@ p { color: #4a5568; margin-bottom: 1.5rem; }
 .activity-icon { display: block; width: 1.9rem; height: 1.9rem; flex: 0 0 auto; }
 .activity-emoji { font-size: 1.25rem; line-height: 1.9rem; text-align: center; }
 .color-preview .activity-icon { width: 100%; height: 100%; }
-.activity-icon-picker { display: inline-flex; align-items: center; gap: .35rem; font-size: .85rem; }
-.activity-icon-picker select { max-width: 100%; border: 1px solid #c8b9be; border-radius: 6px; background: white; color: #392439; padding: .3rem; }
+.activity-icon-picker { position: relative; flex: 0 0 auto; align-self: center; }
+.activity-icon-picker summary, .activity-icon-display { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border: 1px solid #c8b9be; border-radius: 8px; background: #fff; color: #392439; cursor: pointer; }
+.activity-icon-picker summary { list-style: none; }
+.activity-icon-picker summary::-webkit-details-marker { display: none; }
+.activity-icon-preview { display: grid; place-items: center; }
+.no-activity-icon { font-size: 1.3rem; line-height: 1; }
+.activity-icon-panel { position: absolute; z-index: 8; top: calc(100% + .35rem); left: 50%; transform: translateX(-50%); border: 1px solid #c8b9be; border-radius: 10px; padding: .55rem; background: #fffaf4; box-shadow: 0 6px 18px #39243924; }
+.activity-icon-panel legend { padding: 0 .3rem; font-size: .8rem; font-weight: 700; background: #fffaf4; }
+.activity-icon-grid { display: grid; grid-template-columns: repeat(5, 2.5rem); gap: .3rem; }
+.activity-icon-option { position: relative; }
+.activity-icon-option input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; margin: 0; }
+.activity-icon-option input:checked + .activity-icon-display { background: #f6e0e9; border-color: #78354f; }
+.activity-icon-option input:focus-visible + .activity-icon-display { outline: 2px solid #236962; outline-offset: 2px; }
 .color-grid[hidden] { display: none; }
 .color-square:focus-visible { outline: 3px solid #1a2332; outline-offset: 2px; }
 

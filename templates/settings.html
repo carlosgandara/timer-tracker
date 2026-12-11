@@ -68,6 +68,29 @@
         const val = this.value.trim().toLowerCase().replace(/\s+/g, '_');
         document.getElementById('color-id').value = val;
     });
+    for (const picker of document.querySelectorAll('.activity-icon-picker')) {
+        const summary = picker.querySelector('summary');
+        function closePicker() {
+            picker.open = false;
+            summary.focus();
+        }
+        picker.addEventListener('change', event => {
+            if (!event.target.matches('input[name="icon"]')) return;
+            const icon = event.target.nextElementSibling.firstElementChild;
+            picker.querySelector('.activity-icon-preview').replaceChildren(icon.cloneNode(true));
+        });
+        picker.addEventListener('click', event => {
+            if (event.detail > 0 && event.target.matches('input[name="icon"]')) closePicker();
+        });
+        picker.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && picker.open) closePicker();
+        });
+    }
+    document.addEventListener('click', event => {
+        for (const picker of document.querySelectorAll('.activity-icon-picker[open]')) {
+            if (!picker.contains(event.target)) picker.open = false;
+        }
+    });
 </script>
 {% endblock %}
 
