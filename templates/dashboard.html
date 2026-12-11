@@ -9,10 +9,10 @@
     </header>
 
     {% if awaiting_timezone %}
-    <p role="status">Loading your week…</p>
+    <p role="status" data-dashboard-loading>Loading your week…</p>
     <noscript><p><a href="{{ url_for('dashboard', offset=0, week=request.args.get('week'), year=request.args.get('year')) }}">View your week in UTC</a></p></noscript>
     {% else %}
-    <div id="dashboard-content">
+    <div id="dashboard-content" data-private-history>
     <!-- Week Selector -->
     <form method="GET" action="/dashboard" class="week-selector" id="week-form">
         <label for="week">Week:</label>
@@ -137,14 +137,6 @@
 
 <script>
     document.addEventListener('DOMContentLoaded', function() {
-        if (!document.getElementById('dashboard-content')) {
-            const destination = new URL(window.location.href);
-            const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-            if (zone) destination.searchParams.set('tz', zone);
-            else destination.searchParams.set('offset', new Date().getTimezoneOffset());
-            window.location.replace(destination);
-            return;
-        }
         document.querySelectorAll('.gap-form').forEach(form => {
             const gap = form.elements.namedItem('gap');
             gap.addEventListener('change', () => {
@@ -154,15 +146,10 @@
             });
         });
     });
-    window.addEventListener('pagehide', () => {
-        const content = document.getElementById('dashboard-content');
-        if (content) content.hidden = true;
-    });
-    window.addEventListener('pageshow', event => {
-        if (event.persisted) window.location.reload();
-    });
 </script>
+{% endblock %}
 
+{% block page_styles %}
 <style>
     .container { max-width: 1200px; margin: 2rem auto; padding: 0 1rem; }
     h1 { font-size: 2rem; margin-bottom: 0.5rem; }

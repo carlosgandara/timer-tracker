@@ -1,4 +1,31 @@
 document.addEventListener('DOMContentLoaded', () => {
+    const dashboardLink = document.querySelector('[data-dashboard-link]');
+    if (dashboardLink) {
+        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        const zoneParam = zone ? 'tz' : 'offset';
+        const zoneValue = zone || new Date().getTimezoneOffset();
+        const destination = new URL(dashboardLink.href);
+        destination.searchParams.set(zoneParam, zoneValue);
+        dashboardLink.href = destination.href;
+
+        if (document.querySelector('[data-dashboard-loading]')) {
+            const current = new URL(window.location.href);
+            current.searchParams.set(zoneParam, zoneValue);
+            window.location.replace(current.href);
+            return;
+        }
+    }
+
+    const privateContent = document.querySelector('[data-private-history]');
+    if (privateContent) {
+        window.addEventListener('pagehide', event => {
+            if (event.persisted) privateContent.style.visibility = 'hidden';
+        });
+        window.addEventListener('pageshow', event => {
+            if (event.persisted) window.location.reload();
+        });
+    }
+
     const colorGrid = document.querySelector('.color-grid');
     if (!colorGrid) return;
 

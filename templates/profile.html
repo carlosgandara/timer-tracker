@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="container rabbit-account profile-page">
+<div class="container rabbit-account profile-page" data-private-history>
     <h1>Profile</h1>
     {% for message in get_flashed_messages() %}<p class="account-message" role="status">{{ message }}</p>{% endfor %}
     <dl class="profile-email"><dt>Account email</dt><dd>{{ email }}</dd></dl>

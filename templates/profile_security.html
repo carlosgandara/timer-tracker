@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="container rabbit-account profile-page">
+<div class="container rabbit-account profile-page" data-private-history>
     <h1>{{ 'Delete Account' if deleting else 'Change Password' }}</h1>
     {% if deleting %}
     <p>This permanently removes your account, activities, time logs, and active timer from the live app and signs you out on all devices. Download any records you want to keep first.</p>
