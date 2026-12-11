@@ -64,3 +64,6 @@ __pycache__/
 .neon
 node_modules/
 static/js/neon-signup.bundle.js
+googlekeys.json
+googekeys.json
+client_secret*.json

@@ -1,0 +1,11 @@
+.git
+.neon
+.env*
+.venv
+node_modules
+output
+googlekeys.json
+googekeys.json
+client_secret*.json
+*.db
+static/js/neon-signup.bundle.js
