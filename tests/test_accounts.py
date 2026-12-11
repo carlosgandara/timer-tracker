@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime, timedelta
+import json
 import os
 from pathlib import Path
 import sqlite3
@@ -88,6 +89,10 @@ class AccountWorkflowTest(unittest.TestCase):
         client = app.test_client()
         for path in ("/terms", "/privacy", "/register"):
             self.assertEqual(client.get(path).status_code, 200)
+        for path in ("/login", "/register"):
+            page = client.get(path).data
+            self.assertIn(b'href="/terms"', page)
+            self.assertIn(b'href="/privacy"', page)
         payload = {"email": "policy@example.test", "password": "Password123!", **POLICY_FIELDS}
         with patch("auth.send_email") as email_service:
             for field in ("age_confirmed", "policy_agreed", "terms_version", "privacy_version"):
@@ -109,7 +114,10 @@ class AccountWorkflowTest(unittest.TestCase):
         self.assertEqual(client.get("/accept-policies").status_code, 200)
         self.assertEqual(submit(client, "/accept-policies", {**POLICY_FIELDS, "age_confirmed": ""}).status_code, 400)
         self.assertEqual(submit(client, "/accept-policies", POLICY_FIELDS).status_code, 303)
-        self.assertEqual(client.get("/").status_code, 200)
+        home = client.get("/")
+        self.assertEqual(home.status_code, 200)
+        self.assertNotIn(b'href="/terms"', home.data)
+        self.assertNotIn(b'href="/privacy"', home.data)
         runner = app.test_cli_runner()
         cancelled = runner.invoke(args=["close-account", payload["email"]], input="n\n")
         self.assertNotEqual(cancelled.exit_code, 0)
@@ -120,6 +128,24 @@ class AccountWorkflowTest(unittest.TestCase):
             self.assertIsNone(db.session.get(User, user_id))
             self.assertIsNone(db.session.get(PolicyAcceptance, (user_id, TERMS_VERSION, PRIVACY_VERSION)))
         self.assertTrue(client.get("/").location.endswith("/login"))
+
+    def test_verification_email_has_button_and_one_hour_expiry(self):
+        email = "verification@example.test"
+        client = app.test_client()
+        client.get("/register")
+        with patch.dict(app.config, {"BREVO_API_KEY": "test-key", "EMAIL_FROM": "sender@example.test"}):
+            with patch("auth.urlopen") as delivery:
+                response = submit(client, "/register", {"email": email, "password": "Password123!", **POLICY_FIELDS})
+        self.assertIn(b"The link works for 1 hour", response.data)
+        payload = json.loads(delivery.call_args.args[0].data)
+        self.assertIn("Verify my email</a>", payload["htmlContent"])
+        self.assertIn("/verify-email?token=", payload["htmlContent"])
+        self.assertIn("/verify-email?token=", payload["textContent"])
+        with app.app_context():
+            user_id = User.query.filter_by(email=email).one().id
+            remaining = AccountToken.query.filter_by(user_id=user_id, purpose="verify").one().expires_at - datetime.utcnow()
+            self.assertGreater(remaining, timedelta(minutes=59))
+            self.assertLessEqual(remaining, timedelta(hours=1))
 
     def test_profile_password_and_account_deletion(self):
         client, other, anonymous = [app.test_client() for _ in range(3)]
@@ -178,10 +204,15 @@ class AccountWorkflowTest(unittest.TestCase):
         self.assertEqual(sorted(result.status_code for result in results), [200, 409])
         identity = next(result.json["start_time"] for result in results if result.status_code == 200)
         self.assertEqual(same.get("/active-timer").json["start_time"], identity)
-        self.assertEqual(second.get("/active-timer").json, {"active": False, "busy": True})
+        self.assertEqual(second.get("/active-timer").json, {"active": False})
+        second_start = submit(second, "/start", {"color": "red"}, as_json=True)
+        self.assertEqual(second_start.status_code, 200)
+        self.assertEqual(second.get("/active-timer").json["color"], "red")
+        self.assertEqual(same.get("/active-timer").json["color"], "blue")
         self.assertEqual(submit(second, "/start", {"color": "red", "minutes": 1}, as_json=True).status_code, 409)
         stop = {"color": "blue", "start_time": identity}
         self.assertEqual(submit(second, "/stop", stop, as_json=True).status_code, 409)
+        self.assertEqual(submit(second, "/stop", {"color": "red", "start_time": second_start.json["start_time"]}, as_json=True).status_code, 200)
         self.assertEqual(submit(same, "/stop", stop, as_json=True).status_code, 200)
         self.assertEqual(submit(first, "/stop", stop, as_json=True).status_code, 409)
         with app.app_context():
@@ -191,13 +222,23 @@ class AccountWorkflowTest(unittest.TestCase):
 
         countdown = submit(second, "/start", {"color": "red", "minutes": 1}, as_json=True)
         self.assertEqual(countdown.status_code, 200)
-        self.assertEqual(first.get("/active-timer").json, {"active": False, "busy": True})
+        self.assertEqual(first.get("/active-timer").json, {"active": False})
+        first_countdown = submit(first, "/start", {"color": "blue", "minutes": 1}, as_json=True)
+        self.assertEqual(first_countdown.status_code, 200)
+        self.assertNotEqual(first_countdown.json["token"], countdown.json["token"])
+        self.assertEqual(same.get("/active-timer").json["token"], first_countdown.json["token"])
+        self.assertEqual(submit(first, "/start", {"color": "blue"}, as_json=True).status_code, 409)
+        self.assertNotIn("duration_seconds", submit(first, "/stop", {"token": countdown.json["token"]}, as_json=True).json)
+        self.assertEqual(second.get("/active-timer").json["token"], countdown.json["token"])
         with app.app_context():
-            active = Countdown.query.one()
+            active = Countdown.query.filter_by(token=countdown.json["token"]).one()
             active.end_time = datetime.utcnow() - timedelta(seconds=1)
             active.start_time = active.end_time - timedelta(minutes=1)
             db.session.commit()
-        self.assertEqual(first.get("/active-timer").json, {"active": False})
+        self.assertEqual(first.get("/active-timer").json["token"], first_countdown.json["token"])
+        with app.app_context():
+            self.assertIsNotNone(Countdown.query.filter_by(token=countdown.json["token"]).first())
+        self.assertEqual(second.get("/active-timer").json, {"active": False})
 
         backup = first.get("/export-database")
         self.assertEqual(backup.status_code, 200)

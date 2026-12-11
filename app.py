@@ -2,7 +2,7 @@ from flask import Flask, g, render_template, request, jsonify, redirect, url_for
 from config import Config
 from models import (
     db, AccountToken, ColorMap, Countdown, Log, LoginSession, PolicyAcceptance,
-    TimerSession, TrackerImport, User,
+    TimerSession, TrackerImport, User, next_timer_id,
 )
 from auth import hash_password, install_auth, password_error, password_matches, signed_out_response, throttle
 from tracker_backup import export_tracker, import_tracker
@@ -531,7 +531,7 @@ def finish_countdown(countdown, now):
 def save_expired_countdown():
     if request.endpoint in {"index", "dashboard", "active_timer", "get_logs_by_date"}:
         now = datetime.utcnow()
-        expired = Countdown.query.filter(Countdown.end_time <= now)
+        expired = owned(Countdown).filter(Countdown.end_time <= now)
         if expired.first():
             db.session.rollback()
             lock_activity_writes()
@@ -564,12 +564,12 @@ def start_timer():
 
     lock_activity_writes()
     now = datetime.utcnow()
-    countdown = Countdown.query.first()
+    countdown = owned(Countdown).first()
     if countdown:
         if countdown.end_time > now or not finish_countdown(countdown, now):
             return jsonify({"error": "A countdown is already running or waiting to be saved."}), 409
         db.session.flush()
-    if TimerSession.query.first():
+    if owned(TimerSession).first():
         return jsonify({"error": "A stopwatch is already running."}), 409
     
     color_map = owned(ColorMap).filter_by(color=color).first()
@@ -582,7 +582,7 @@ def start_timer():
         if type(minutes) is not int or not 1 <= minutes <= 60 or not color_map:
             return jsonify({"error": "Choose an activity and a duration from 1 to 60 minutes."}), 400
         countdown = Countdown(
-            id=1, owner_id=g.user_id, token=uuid4().hex, color=color, activity=activity,
+            id=next_timer_id(Countdown), owner_id=g.user_id, token=uuid4().hex, color=color, activity=activity,
             start_time=now, end_time=now + timedelta(minutes=minutes),
         )
         db.session.add(countdown)
@@ -590,7 +590,7 @@ def start_timer():
         return jsonify(countdown_status(countdown))
 
     # Create new session
-    session = TimerSession(id=1, owner_id=g.user_id, color=color, activity=activity)
+    session = TimerSession(id=next_timer_id(TimerSession), owner_id=g.user_id, color=color, activity=activity)
     db.session.add(session)
     db.session.commit()
 
@@ -642,15 +642,11 @@ def stop_timer():
 @app.route("/active-timer")
 def active_timer():
     """Check if there's an active timer session."""
-    countdown = Countdown.query.first()
+    countdown = owned(Countdown).first()
     if countdown:
-        if countdown.owner_id != g.user_id:
-            return jsonify({"active": False, "busy": True})
         return jsonify(countdown_status(countdown))
-    session = TimerSession.query.first()
+    session = owned(TimerSession).first()
     if session:
-        if session.owner_id != g.user_id:
-            return jsonify({"active": False, "busy": True})
         elapsed = (datetime.utcnow() - session.start_time).total_seconds()
         return jsonify({
             "active": True,

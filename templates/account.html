@@ -47,4 +47,7 @@
         {% endif %}
     </div>
 </div>
+{% if mode == 'Sign in' %}
+<footer class="policy-footer"><a href="{{ url_for('auth.terms') }}">Terms of Service</a><a href="{{ url_for('auth.privacy') }}">Privacy Policy</a></footer>
+{% endif %}
 {% endblock %}

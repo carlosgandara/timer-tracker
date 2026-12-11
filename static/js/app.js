@@ -28,7 +28,6 @@ document.addEventListener('DOMContentLoaded', () => {
     let busy = false;
     let ready = false;
     let pendingSave;
-    let occupied = false;
 
     async function request(path, data) {
         const options = data && {
@@ -94,7 +93,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     colorGrid.querySelectorAll('.color-square').forEach(square => {
         square.addEventListener('click', () => {
-            if (!ready || busy || session || occupied) return;
+            if (!ready || busy || session) return;
             selectedColor = square.dataset.color;
             result.hidden = true;
             if (!countdownMode) {
@@ -136,7 +135,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     setup.addEventListener('submit', event => {
         event.preventDefault();
-        if (!countdownMode || setup.hidden || busy || session || occupied) return;
+        if (!countdownMode || setup.hidden || busy || session) return;
         enableChime();
         startSession({ color: selectedColor, minutes: Number(minutes.value) });
     });
@@ -262,8 +261,6 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const current = await request('/active-timer');
             if (busy || session !== previousSession) return;
-            const wasOccupied = occupied;
-            occupied = Boolean(current.busy);
             if (current.active && (!session || current.token !== session.token ||
                 current.start_time !== session.start_time)) {
                 pendingSave = null;
@@ -272,8 +269,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 showSelection();
                 status.textContent = 'The timer has stopped.';
             }
-            if (occupied) status.textContent = 'A timer is already running.';
-            else if (wasOccupied && !current.active) status.textContent = '';
             ready = true;
         } catch {
             if (!ready) status.textContent = 'Could not check the timer.';

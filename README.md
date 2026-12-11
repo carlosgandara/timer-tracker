@@ -8,7 +8,7 @@ Timer Tracker is a web app for recording how you spend your time. Give each acti
 
 Register with your email and password, confirm your address from the verification email, and sign in. Activities, logs, and exports are private to your account.
 
-The site allows one active timer. Sign in with the same account on another device to see or stop your running timer. A different account sees that the timer is busy without seeing the activity.
+Each account can run one stopwatch or countdown at a time. Sign in with the same account on another device to see or stop your running timer. Other accounts manage their own timers independently.
 
 ### Stopwatch
 

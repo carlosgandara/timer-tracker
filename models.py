@@ -90,3 +90,8 @@ class TrackerImport(db.Model):
     __tablename__ = "tracker_imports"
     source_digest = db.Column(db.String(64), primary_key=True)
     owner_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, unique=True)
+
+
+def next_timer_id(model):
+    # Timer writes hold the activity lock. Allocate past legacy singleton IDs.
+    return db.session.scalar(db.select(db.func.coalesce(db.func.max(model.id), 0) + 1))

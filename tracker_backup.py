@@ -9,7 +9,7 @@ import sqlite3
 from sqlalchemy import text
 
 from auth import DEFAULT_ACTIVITIES
-from models import ColorMap, Countdown, Log, TimerSession, TrackerImport, User, db
+from models import ColorMap, Countdown, Log, TimerSession, TrackerImport, User, db, next_timer_id
 
 
 TRACKER_TABLES = {
@@ -76,7 +76,7 @@ def import_tracker(path, email):
     existing = {(r.color, r.hex_code, r.activity) for r in colors if not r.is_gradient}
     if Log.query.filter_by(owner_id=owner.id).first() or existing != set(DEFAULT_ACTIVITIES) or colors.count() != len(DEFAULT_ACTIVITIES):
         raise ValueError("Import requires a new verified account with only its default activities.")
-    if TimerSession.query.first() or Countdown.query.first():
+    if TimerSession.query.filter_by(owner_id=owner.id).first() or Countdown.query.filter_by(owner_id=owner.id).first():
         raise ValueError("Stop the active destination timer before importing.")
     colors.delete()
     for model, rows in source_rows.items():
@@ -90,7 +90,7 @@ def import_tracker(path, email):
             if model is ColorMap:
                 row["is_gradient"] = bool(row["is_gradient"])
             if model in (TimerSession, Countdown):
-                row["id"] = 1
+                row["id"] = next_timer_id(model)
             db.session.add(model(owner_id=owner.id, **row))
     db.session.add(TrackerImport(source_digest=fingerprint, owner_id=owner.id))
     db.session.commit()

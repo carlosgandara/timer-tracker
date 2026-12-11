@@ -28,6 +28,7 @@ from models import AccountToken, AuthAttempt, ColorMap, LoginSession, PolicyAcce
 auth = Blueprint("auth", __name__)
 ACCESS_AGE = timedelta(minutes=5)
 REFRESH_AGE = timedelta(days=30)
+VERIFICATION_AGE = timedelta(hours=1)
 TERMS_VERSION = "1.0"
 PRIVACY_VERSION = "1.0"
 DEFAULT_ACTIVITIES = (
@@ -177,10 +178,13 @@ def send_email(email, subject, message, endpoint, token):
     if not current_app.config["BREVO_API_KEY"] or not current_app.config["EMAIL_FROM"]:
         raise ValueError("Email delivery is not configured.")
     link = current_app.config["BASE_URL"] + url_for(endpoint) + "?" + urlencode({"token": token})
-    payload = json.dumps({
-        "sender": {"email": current_app.config["EMAIL_FROM"], "name": "Timer Tracker"},
+    email_body = {
+        "sender": {"email": current_app.config["EMAIL_FROM"], "name": "Happi Rabbit"},
         "to": [{"email": email}], "subject": subject, "textContent": f"{message}\n\n{link}",
-    }).encode()
+    }
+    if endpoint == "auth.verify_email":
+        email_body["htmlContent"] = render_template("verify_email_message.html", link=link)
+    payload = json.dumps(email_body).encode()
     req = Request(
         "https://api.brevo.com/v3/smtp/email", data=payload,
         headers={"api-key": current_app.config["BREVO_API_KEY"], "Content-Type": "application/json"},
@@ -255,12 +259,14 @@ def accept_policies():
 
 
 def password_error(password):
-    if len(password) < 8 or len(password.encode()) > 72:
-        return "Use at least 8 characters and at most 72 UTF-8 bytes."
+    if len(password) < 8:
+        return "Your password is too short. Use at least 8 letters, numbers, or symbols."
+    if len(password.encode()) > 72:
+        return "Your password is too long. Try a shorter one."
     if not any(c.isupper() for c in password) or not any(c.isdigit() for c in password):
-        return "Include an uppercase letter and a number."
+        return "Add a big letter like A and a number like 2."
     if not any(c in "!@#$%^&*()_-+=<>?/" for c in password):
-        return "Include a special character, such as ! or #."
+        return "Add a symbol like ! or #."
     return None
 
 
@@ -297,10 +303,12 @@ def register():
     if user_id is not None:
         record_policy_acceptance(user_id)
         user = db.session.get(User, user_id)
-        if not email_token(user, "verify", timedelta(days=1), "Verify your email",
-                           "Open this link to verify your Timer Tracker account:", "auth.verify_email"):
+        if not email_token(user, "verify", VERIFICATION_AGE, "Verify your email for Happi Rabbit",
+                           "Welcome to Happi Rabbit! Open the link below to verify your email. "
+                           "The link works for 1 hour. If it expires, register again to get a new one. "
+                           "If you didn’t sign up, you can ignore this email.", "auth.verify_email"):
             return render_form("Register", "Email delivery failed. Submit the form again to retry.", 503)
-    return render_form("Sign in", "Check your email to verify your account, then sign in.", check_email=True)
+    return render_form("Sign in", "Check your email and tap Verify my email. The link works for 1 hour. Then sign in.", check_email=True)
 
 
 def consume_token(raw, purpose):
