@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_rabbit_scene.html" import rabbit_scene %}
+{% from "_activity_icon.html" import activity_icon %}
 
 {% block content %}
 <div class="container">
@@ -17,6 +18,7 @@
              data-color="{{ color.color }}" 
              style="background: {{ color.hex_code }};" 
              title="{{ color.activity }}">
+            {{ activity_icon(color.icon) }}
             <span class="color-label">{{ color.activity }}</span>
         </button>
         {% endfor %}

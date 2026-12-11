@@ -9,16 +9,23 @@ import sqlite3
 from sqlalchemy import text
 
 from auth import DEFAULT_ACTIVITIES
+from activity_icons import valid_activity_icon
 from models import ColorMap, Countdown, Log, TimerSession, TrackerImport, User, db, next_timer_id
 
 
 TRACKER_TABLES = {
-    ColorMap: ("id", "color", "hex_code", "activity", "is_gradient"),
+    ColorMap: ("id", "color", "hex_code", "activity", "is_gradient", "icon"),
     Log: ("id", "color", "activity", "duration", "timestamp"),
     TimerSession: ("id", "color", "activity", "start_time"),
     Countdown: ("id", "token", "color", "activity", "start_time", "end_time"),
 }
 DATETIME_COLUMNS = {"timestamp", "start_time", "end_time"}
+
+
+def snapshot_fields(snapshot, model, columns):
+    if model is ColorMap and "icon" not in {row[1] for row in snapshot.execute("PRAGMA table_info(color_maps)")}:
+        return ", ".join("NULL AS icon" if name == "icon" else name for name in columns)
+    return ", ".join(columns)
 
 
 def export_tracker(owner_id):
@@ -50,7 +57,7 @@ def import_tracker(path, email):
         if not {"logs", "color_maps", "timer_sessions"}.issubset(tables):
             raise ValueError("The snapshot is missing tracker tables.")
         source_rows = {
-            model: [dict(row) for row in snapshot.execute(f"SELECT {', '.join(columns)} FROM {model.__tablename__}")]
+            model: [dict(row) for row in snapshot.execute(f"SELECT {snapshot_fields(snapshot, model, columns)} FROM {model.__tablename__}")]
             if model.__tablename__ in tables else []
             for model, columns in TRACKER_TABLES.items()
         }
@@ -89,6 +96,8 @@ def import_tracker(path, email):
                 row[column] = timestamp
             if model is ColorMap:
                 row["is_gradient"] = bool(row["is_gradient"])
+                if not valid_activity_icon(row["icon"]):
+                    raise ValueError("The snapshot contains an invalid activity icon.")
             if model in (TimerSession, Countdown):
                 row["id"] = next_timer_id(model)
             db.session.add(model(owner_id=owner.id, **row))

@@ -166,7 +166,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
             enableChime();
-            document.getElementById('countdown-activity').textContent = square.textContent.trim();
+            document.getElementById('countdown-activity').textContent = square.title;
             minutes.value = minutes.min;
             showDuration();
             status.textContent = '';

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_rabbit_scene.html" import rabbit_scene %}
+{% from "_activity_icon.html" import activity_icon, icon_picker %}
 
 {% block content %}
 <div class="container settings-page" data-private-history>
@@ -24,6 +25,7 @@
             <div class="add-row">
                 <input type="text" name="activity" placeholder="Task name (e.g., Yoga)" required id="new-activity">
                 <input type="color" name="hex_code" value="#4f8cf7" id="new-color">
+                {{ icon_picker() }}
                 <input type="hidden" name="color" id="color-id">
                 <button type="submit" class="btn-add">Add</button>
             </div>
@@ -42,9 +44,10 @@
                 <input type="hidden" name="action" value="edit">
                 <input type="hidden" name="color_id" value="{{ color.id }}">
                 <div class="edit-row">
-                    <div class="color-preview" style="background: {{ color.hex_code }};"></div>
+                    <div class="color-preview" style="background: {{ color.hex_code }};">{{ activity_icon(color.icon) }}</div>
                     <input type="text" name="activity" value="{{ color.activity }}" placeholder="Task name" required>
                     <input type="color" name="hex_code" value="{{ color.hex_code }}" class="color-picker">
+                    {{ icon_picker(color.icon) }}
                     <button type="submit" class="btn-update">Update</button>
                 </div>
             </form>

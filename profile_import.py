@@ -9,8 +9,9 @@ import sqlite3
 from uuid import uuid4
 
 from dashboard_time import local_boundary, to_local
+from activity_icons import valid_activity_icon
 from models import ColorMap, Log, db
-from tracker_backup import TRACKER_TABLES
+from tracker_backup import TRACKER_TABLES, snapshot_fields
 
 
 MAX_IMPORT_BYTES = 16 * 1024 * 1024
@@ -36,7 +37,7 @@ def read_tracker_upload(upload):
         source.row_factory = sqlite3.Row
         rows = {}
         for model in (ColorMap, Log):
-            fields = ", ".join(TRACKER_TABLES[model][1:])
+            fields = snapshot_fields(source, model, TRACKER_TABLES[model][1:])
             rows[model] = [dict(row) for row in source.execute(f"SELECT {fields} FROM {model.__tablename__}")]
         running = any(source.execute(f"SELECT 1 FROM {name} LIMIT 1").fetchone()
                       for name in ("timer_sessions", "countdowns") if name in tables)
@@ -50,6 +51,8 @@ def read_tracker_upload(upload):
         if not safe_paint or item["is_gradient"] not in (None, 0, 1):
             raise ValueError("The file contains an invalid activity color.")
         item["is_gradient"] = bool(item["is_gradient"])
+        if not valid_activity_icon(item["icon"]):
+            raise ValueError("The file contains an invalid activity icon.")
     if (len({item["color"] for item in activities}) != len(activities)
             or len({item["activity"] for item in activities}) != len(activities)):
         raise ValueError("The file contains duplicate activities.")

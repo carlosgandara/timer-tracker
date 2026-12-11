@@ -30,6 +30,12 @@ p { color: #4a5568; margin-bottom: 1.5rem; }
 .color-grid.compact { gap: 0.6rem; }
 .color-square.small { aspect-ratio: 1/1; max-width: 80px; border-radius: 12px; font-size: 0.7rem; }
 .color-square.small .color-label { font-size: 0.7rem; padding: 0.2rem; }
+.color-square.small { flex-direction: column; }
+.activity-icon { display: block; width: 1.9rem; height: 1.9rem; flex: 0 0 auto; }
+.activity-emoji { font-size: 1.25rem; line-height: 1.9rem; text-align: center; }
+.color-preview .activity-icon { width: 100%; height: 100%; }
+.activity-icon-picker { display: inline-flex; align-items: center; gap: .35rem; font-size: .85rem; }
+.activity-icon-picker select { max-width: 100%; border: 1px solid #c8b9be; border-radius: 6px; background: white; color: #392439; padding: .3rem; }
 .color-grid[hidden] { display: none; }
 .color-square:focus-visible { outline: 3px solid #1a2332; outline-offset: 2px; }
 

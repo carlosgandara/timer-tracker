@@ -5,6 +5,7 @@ from models import (
     TimerSession, TrackerImport, User, next_timer_id,
 )
 from auth import hash_password, install_auth, password_error, password_matches, signed_out_response, throttle
+from activity_icons import EMOJI_ICONS, RABBIT_ICONS, valid_activity_icon
 from dashboard_time import dashboard_zone, gap_input_time, local_boundary, to_local, to_utc
 from tracker_backup import export_tracker, import_tracker
 from profile_import import MAX_IMPORT_BYTES, apply_tracker_import, plan_replacement, read_tracker_upload
@@ -40,6 +41,7 @@ app.config.update(SESSION_COOKIE_SECURE=app.config["COOKIE_SECURE"], SESSION_COO
 
 db.init_app(app)
 install_auth(app)
+app.jinja_env.globals.update(rabbit_icons=RABBIT_ICONS, emoji_icons=EMOJI_ICONS)
 
 with app.app_context():
     require_existing_database = app.config["REQUIRE_EXISTING_DATABASE"]
@@ -53,10 +55,14 @@ with app.app_context():
     try:
         inspector = inspect(db.engine)
         existing_tables = set(inspector.get_table_names())
+        needs_activity_icon = False
         for table in db.metadata.tables.values():
             if table.name in existing_tables:
                 columns = {column["name"] for column in inspector.get_columns(table.name)}
-                if not set(table.columns.keys()).issubset(columns):
+                missing = set(table.columns.keys()) - columns
+                if table is ColorMap.__table__ and missing == {"icon"}:
+                    needs_activity_icon = True
+                elif missing:
                     raise RuntimeError("The database uses a different schema. Import its records into a new account database.")
     except SQLAlchemyError:
         raise RuntimeError("The configured database could not be opened.") from None
@@ -66,10 +72,12 @@ with app.app_context():
         if require_existing_database or not app.config["INITIALIZE_DATABASE"] or existing_tables:
             raise RuntimeError("Initialize a new, empty Timer Tracker database before starting.")
         db.create_all()
-    elif any(table.name not in existing_tables for table in additions):
+    elif needs_activity_icon or any(table.name not in existing_tables for table in additions):
         with db.engine.begin() as connection:
             if connection.dialect.name == "postgresql":
                 connection.execute(text("SELECT pg_advisory_xact_lock(742037284)"))
+            if needs_activity_icon and "icon" not in {column["name"] for column in inspect(connection).get_columns("color_maps")}:
+                connection.execute(text("ALTER TABLE color_maps ADD COLUMN icon VARCHAR(24)"))
             for table in additions:
                 if table.name not in existing_tables:
                     connection.execute(CreateTable(table, if_not_exists=True))
@@ -590,6 +598,10 @@ def settings():
     if request.method == "POST":
         lock_activity_writes()
         action = request.form.get("action")
+        icon = request.form.get("icon") or None
+        if action in {"add", "edit"} and not valid_activity_icon(icon):
+            flash("Choose an icon from the list.", "error")
+            return redirect(url_for("settings"))
         
         if action == "add":
             color = request.form.get("color")
@@ -610,7 +622,8 @@ def settings():
                         color=color,
                         hex_code=hex_code,
                         activity=activity,
-                        is_gradient=is_gradient
+                        is_gradient=is_gradient,
+                        icon=icon,
                     )
                     db.session.add(new_color)
                     db.session.commit()
@@ -637,6 +650,8 @@ def settings():
                 color_map.activity = activity
                 color_map.hex_code = hex_code
                 color_map.is_gradient = is_gradient
+                if "icon" in request.form:
+                    color_map.icon = icon
                 db.session.commit()
                 flash(f'✅ "{activity}" updated successfully!', "success")
         

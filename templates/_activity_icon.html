@@ -1,0 +1,21 @@
+{% macro activity_icon(icon) %}
+{% if icon in rabbit_icons %}
+<svg class="activity-icon" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='activity-rabbits.svg') }}#{{ icon }}"></use></svg>
+{% elif icon in emoji_icons %}
+<span class="activity-icon activity-emoji" aria-hidden="true">{{ icon }}</span>
+{% endif %}
+{% endmacro %}
+
+{% macro icon_picker(selected=none) %}
+<label class="activity-icon-picker">Icon
+    <select name="icon">
+        <option value="">No icon</option>
+        <optgroup label="Happi Rabbit">
+            {% for value, label in rabbit_icons.items() %}<option value="{{ value }}"{% if selected == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </optgroup>
+        <optgroup label="Emoji">
+            {% for value, label in emoji_icons.items() %}<option value="{{ value }}"{% if selected == value %} selected{% endif %}>{{ value }} {{ label }}</option>{% endfor %}
+        </optgroup>
+    </select>
+</label>
+{% endmacro %}

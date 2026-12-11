@@ -72,6 +72,7 @@ class ColorMap(db.Model):
     hex_code = db.Column(db.String(50), nullable=False)
     activity = db.Column(db.String(50), nullable=False)
     is_gradient = db.Column(db.Boolean, default=False)
+    icon = db.Column(db.String(24), nullable=True)
 
 # ✅ NEW: Persistent Timer Session
 class TimerSession(db.Model):

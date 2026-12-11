@@ -58,6 +58,31 @@ def submit(client, path, data=None, *, as_json=False):
 
 
 class AccountWorkflowTest(unittest.TestCase):
+    def test_activity_icons_can_be_saved_exported_and_removed(self):
+        client = app.test_client()
+        self.register(client, "icon-workflow@example.test")
+        self.assertEqual(submit(client, "/settings", {"action": "add", "color": "drive", "activity": "Drive",
+                                                      "hex_code": "#4579bc", "icon": "drive"}).status_code, 302)
+        self.assertIn(b"activity-rabbits.svg#drive", client.get("/").data)
+        with app.app_context():
+            owner = User.query.filter_by(email="icon-workflow@example.test").one()
+            color_id = ColorMap.query.filter_by(owner_id=owner.id, color="drive").one().id
+        edit = {"action": "edit", "color_id": color_id, "activity": "Drive", "hex_code": "#4579bc"}
+        submit(client, "/settings", {**edit, "icon": "🚗"})
+        with closing(sqlite3.connect(":memory:")) as snapshot:
+            snapshot.deserialize(client.get("/export-database").data)
+            self.assertEqual(snapshot.execute("SELECT icon FROM color_maps WHERE color='drive'").fetchone(), ("🚗",))
+        submit(client, "/settings", {**edit, "icon": ""})
+        self.assertNotIn(b"activity-rabbits.svg#drive", client.get("/").data)
+
+    def test_email_registration_and_login_workflow(self):
+        client = app.test_client()
+        email = "email-workflow@example.test"
+        self.register(client, email)
+        self.assertIn(email.encode(), client.get("/profile").data)
+        self.assertEqual(submit(client, "/logout").status_code, 303)
+        self.assertTrue(client.get("/profile").location.endswith("/login"))
+
     def test_neon_login_requires_verified_token_and_explicit_profile_link(self):
         import jwt
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
