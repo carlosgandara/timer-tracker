@@ -4,7 +4,9 @@ RABBIT_ICONS = {
     "vacation": "Rabbit on vacation", "business": "Business rabbit", "cooking": "Rabbit cooking",
     "laundry": "Rabbit doing laundry", "shopping": "Rabbit shopping", "dancing": "Rabbit dancing",
     "studying": "Rabbit studying", "cleaning": "Rabbit cleaning", "photography": "Rabbit taking photos",
-    "family": "Rabbit family time",
+    "family": "Rabbit family time", "yoga": "Rabbit doing yoga", "surfing": "Rabbit surfing",
+    "spa": "Rabbit at the spa", "volunteering": "Rabbit volunteering",
+    "reiki": "Rabbit giving Reiki",
 }
 
 EMOJI_ICONS = {
