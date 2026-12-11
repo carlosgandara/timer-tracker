@@ -4,7 +4,9 @@ const previewButton = document.getElementById('preview-tracker');
 const review = document.getElementById('import-review');
 const warning = document.getElementById('import-replacement');
 const backupButton = document.getElementById('import-backup');
+const backupLink = document.getElementById('import-backup-link');
 const confirmation = document.getElementById('confirm-import-replacement');
+const confirmationHint = document.getElementById('import-confirmation-hint');
 const applyButton = document.getElementById('apply-import');
 const statusMessage = document.getElementById('import-status');
 let preview;
@@ -13,8 +15,10 @@ let pending = false;
 
 function updateButtons() {
     picker.disabled = previewButton.disabled = backupButton.disabled = pending;
-    confirmation.disabled = pending || !backupToken;
     applyButton.disabled = pending || Boolean(preview?.replaced_logs && !(backupToken && confirmation.checked));
+    confirmationHint.textContent = backupToken
+        ? 'After the file is saved, check the box to continue.'
+        : 'Download your backup before replacing dates.';
 }
 
 function showStatus(message) {
@@ -24,10 +28,17 @@ function showStatus(message) {
 
 function resetPreview() {
     preview = backupToken = null;
+    clearBackupLink();
     confirmation.checked = false;
     review.hidden = true;
     showStatus('');
     updateButtons();
+}
+
+function clearBackupLink() {
+    if (backupLink.hasAttribute('href')) URL.revokeObjectURL(backupLink.href);
+    backupLink.removeAttribute('href');
+    backupLink.hidden = true;
 }
 
 async function send(url, data) {
@@ -91,14 +102,16 @@ backupButton.addEventListener('click', () => {
     data.set('preview_token', preview.preview_token);
     run('Preparing your backup…', async () => {
         const response = await send(form.dataset.backupUrl, data);
+        const token = response.headers.get('X-Import-Backup');
+        if (!token) throw new Error('The backup could not be verified. Try downloading it again.');
         const url = URL.createObjectURL(await response.blob());
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'happi-rabbit-before-import.db';
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1500);
-        backupToken = response.headers.get('X-Import-Backup');
-        showStatus('Save the backup, then confirm the replacement below.');
+        clearBackupLink();
+        backupLink.href = url;
+        backupLink.hidden = false;
+        backupLink.click();
+        backupToken = token;
+        confirmation.checked = false;
+        showStatus('Your backup is ready. If the download didn’t start, use Save backup file again.');
     });
 });
 

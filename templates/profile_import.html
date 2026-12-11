@@ -19,8 +19,10 @@
             <p><strong>The new logs will replace your current logs on matching dates.</strong> Logs outside those dates will stay. Download a backup of your current data before continuing.</p>
             <p id="import-matching-dates"></p>
             <button class="countdown-start" id="import-backup" type="button">Download Current Backup</button>
-            <label class="policy-checkbox"><input id="confirm-import-replacement" type="checkbox" disabled>
+            <a id="import-backup-link" class="change-color" download="happi-rabbit-before-import.db" hidden>Save backup file again</a>
+            <label class="policy-checkbox"><input id="confirm-import-replacement" type="checkbox" aria-describedby="import-confirmation-hint">
                 <span>I saved my backup and want to replace the logs on these dates.</span></label>
+            <p id="import-confirmation-hint">Download your backup before replacing dates.</p>
         </div>
         <button type="button" class="countdown-start" id="apply-import">Import Database</button>
     </section>
