@@ -100,13 +100,16 @@ class AccountWorkflowTest(unittest.TestCase):
             new_token = signed(sub="new-google-id", email=new_email)
             missing = submit(newcomer, "/neon-account/signin", {"token": new_token}, as_json=True)
             self.assertEqual(missing.json["code"], "google_signup_available")
-            self.assertEqual(submit(newcomer, "/neon-account/signup", {"token": new_token, **POLICY_FIELDS}, as_json=True).status_code, 200)
+            self.assertEqual(submit(newcomer, "/neon-account/signup", {"token": new_token, **POLICY_FIELDS}, as_json=True).status_code, 400)
+            new_password = "Happi123!"
+            self.assertEqual(submit(newcomer, "/neon-account/signup", {"token": new_token, "password": new_password, **POLICY_FIELDS}, as_json=True).status_code, 200)
             self.assertIn(new_email.encode(), newcomer.get("/profile").data)
             with app.app_context():
                 created = User.query.filter_by(email=new_email).one()
                 self.assertEqual(ColorMap.query.filter_by(owner_id=created.id).count(), 8)
                 self.assertEqual(Log.query.filter_by(owner_id=created.id).count(), 0)
                 self.assertTrue(PolicyAcceptance.query.filter_by(user_id=created.id).first())
+            self.sign_in(app.test_client(), new_email, new_password)
 
     def test_time_report_exports_only_the_accounts_selected_local_dates(self):
         first, second = app.test_client(), app.test_client()

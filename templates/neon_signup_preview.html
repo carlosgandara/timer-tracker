@@ -19,12 +19,17 @@
     {% if neon_mode == 'link' %}<p>Choose the Google account with the same email as your Happi Rabbit profile.</p>
     {% elif neon_mode == 'signin' %}<p>Use the Google account you linked from Profile.</p>{% endif %}
     {% if neon_mode == 'signup' %}
-    <form id="google-signup-policy" class="account-form" method="post">
+    <form id="google-signup-policy" class="account-form" method="post" hidden>
+        <h2>Finish setting up your account</h2>
+        <label for="google-tracker-password">Create a Happi Rabbit password</label>
+        <p id="google-password-help">Choose a password for Happi Rabbit. You’ll use it to confirm changes like deleting your account.</p>
+        <input id="google-tracker-password" name="password" type="password" autocomplete="new-password" minlength="8" aria-describedby="google-password-help" required>
         <input type="hidden" name="terms_version" value="{{ terms_version }}">
         <input type="hidden" name="privacy_version" value="{{ privacy_version }}">
         <label class="policy-checkbox"><input type="checkbox" name="age_confirmed" value="1" required><span>I am 18 or older.</span></label>
         <label class="policy-checkbox"><input type="checkbox" name="policy_agreed" value="1" required><span>I agree to the Terms of Service and acknowledge the Privacy Policy.</span></label>
         <div class="policy-links"><a href="{{ url_for('auth.terms') }}" target="_blank" rel="noopener">Terms of Service</a><a href="{{ url_for('auth.privacy') }}" target="_blank" rel="noopener">Privacy Policy</a></div>
+        <button class="countdown-start" type="submit">Create Happi Rabbit Account</button>
     </form>
     {% endif %}
     <button class="google-auth-button" id="google-auth-button" type="button" disabled>Continue with Google</button>
@@ -37,5 +42,5 @@
     {% endif %}
     <p id="neon-auth-message" class="account-message" role="status" hidden></p>
 </div>
-<script type="module" src="{{ url_for('static', filename='js/neon-signup.bundle.js', v=3) }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/neon-signup.bundle.js', v=4) }}"></script>
 {% endblock %}

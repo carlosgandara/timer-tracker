@@ -507,8 +507,13 @@ def neon_account(mode):
                 return jsonify(error="Choose a Google account with a valid email address."), 400
             if User.query.filter_by(email=email).first():
                 return jsonify(error="This email already has a Happi Rabbit account. Sign in on the main sign-in page."), 409
+            password = body.get("password")
+            if not isinstance(password, str):
+                return jsonify(error="Choose a Happi Rabbit password."), 400
+            if error := password_error(password):
+                return jsonify(error=error), 400
             try:
-                user = User(email=email, password_hash=hash_password(token_urlsafe(32)), verified=True)
+                user = User(email=email, password_hash=hash_password(password), verified=True)
                 db.session.add(user)
                 db.session.flush()
                 db.session.add(NeonIdentity(user_id=user.id, issuer=issuer, subject=subject))
