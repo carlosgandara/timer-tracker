@@ -10,7 +10,7 @@ Happi Rabbit is a web app for tracking how you spend your time. Tap a color to s
 | --- | --- |
 | **Timer** | Tap an activity to start the default Stopwatch immediately. Press **Stop** to save the elapsed time. For a countdown, select **Timer**, choose an activity, and swipe the duration slider from 1 to 60 minutes. Releasing the slider after a swipe starts the countdown. You can also set it by keyboard and press **Start**. |
 | **Weekly Journal** | Review Monday–Sunday logs with start times, end times, activity names, daily totals, and a weekly summary. Choose a different week and year to see earlier entries. |
-| **Activity** | Add, rename, recolor, add icons to, or remove activities. Your saved activities are available in the Stopwatch, countdown, and manual entry form. |
+| **Activities** | Add, rename, recolor, add icons to, or remove activities. Your saved activities are available in the Stopwatch, countdown, and manual entry form. |
 | **You** | See your sign-in email, sign out, change your password, export tracker data, or permanently delete your account. |
 
 ### Tracking time
