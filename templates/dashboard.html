@@ -9,7 +9,7 @@
     </header>
 
     {% if awaiting_timezone %}
-    <p role="status" data-dashboard-loading>Loading your week…</p>
+    <div data-dashboard-loading hidden></div>
     <noscript><p><a href="{{ url_for('dashboard', offset=0, week=request.args.get('week'), year=request.args.get('year')) }}">View your week in UTC</a></p></noscript>
     {% else %}
     <div id="dashboard-content" data-private-history>

@@ -1,4 +1,29 @@
 document.addEventListener('DOMContentLoaded', () => {
+    const loading = document.querySelector('[data-navigation-loading]');
+    const navigation = document.querySelector('[data-loading-navigation]');
+    let loadingDelay;
+    function showLoadingIfSlow() {
+        if (!loading) return;
+        clearTimeout(loadingDelay);
+        loadingDelay = setTimeout(() => { loading.hidden = false; }, 250);
+    }
+    function resetLoading() {
+        clearTimeout(loadingDelay);
+        if (loading) loading.hidden = true;
+    }
+    if (navigation) {
+        navigation.addEventListener('click', event => {
+            const link = event.target.closest('a[href]');
+            if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
+                event.shiftKey || event.altKey || link.href === window.location.href) return;
+            showLoadingIfSlow();
+        });
+        window.addEventListener('pagehide', resetLoading);
+        window.addEventListener('keydown', event => {
+            if (event.key === 'Escape') resetLoading();
+        });
+    }
+
     const dashboardLink = document.querySelector('[data-dashboard-link]');
     if (dashboardLink) {
         const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -11,6 +36,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (document.querySelector('[data-dashboard-loading]')) {
             const current = new URL(window.location.href);
             current.searchParams.set(zoneParam, zoneValue);
+            showLoadingIfSlow();
             window.location.replace(current.href);
             return;
         }
@@ -22,7 +48,10 @@ document.addEventListener('DOMContentLoaded', () => {
             if (event.persisted) privateContent.style.visibility = 'hidden';
         });
         window.addEventListener('pageshow', event => {
-            if (event.persisted) window.location.reload();
+            if (event.persisted) {
+                showLoadingIfSlow();
+                window.location.reload();
+            }
         });
     }
 

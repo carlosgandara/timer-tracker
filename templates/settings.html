@@ -2,7 +2,7 @@
 {% from "_rabbit_scene.html" import rabbit_scene %}
 
 {% block content %}
-<div class="container">
+<div class="container settings-page" data-private-history>
     <!-- Flash Messages -->
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
@@ -66,12 +66,14 @@
         document.getElementById('color-id').value = val;
     });
 </script>
+{% endblock %}
 
+{% block page_styles %}
 <style>
     /* --- General --- */
-    .container { max-width: 700px; margin: 2rem auto; padding: 0 1rem; }
-    h1 { font-size: 2rem; margin-bottom: 0.2rem; }
-    p { color: #4a5568; margin-bottom: 1.5rem; }
+    .settings-page { max-width: 700px; }
+    .settings-page h1 { font-size: 2rem; margin-bottom: 0.2rem; }
+    .settings-page p { color: #4a5568; margin-bottom: 1.5rem; }
 
     /* --- Flash Messages --- */
     .flash {

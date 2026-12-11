@@ -197,6 +197,33 @@ p { color: #4a5568; margin-bottom: 1.5rem; }
 .profile-delete p { margin-bottom: .75rem; }
 .danger-button { background: #a0263f; }
 .danger-button:hover { background: #761a2d; }
+.navigation-loading[hidden] { display: none; }
+.navigation-loading {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    background: rgb(255 246 236 / 86%);
+}
+.navigation-loading-card {
+    display: grid;
+    justify-items: center;
+    gap: .35rem;
+    padding: .75rem 1.4rem 1rem;
+    border: 1px solid #ead8cf;
+    border-radius: 18px;
+    background: #fffaf4;
+    color: #59243d;
+    font-weight: 700;
+}
+.navigation-loading-card svg { width: 104px; height: 98px; }
+.navigation-loading-hand { transform-origin: 60px 76px; }
+@media (prefers-reduced-motion: no-preference) {
+    .navigation-loading:not([hidden]) .navigation-loading-hand { animation: loading-clock 1.5s steps(12) infinite; }
+}
+@keyframes loading-clock { to { transform: rotate(1turn); } }
 :focus-visible { outline: 3px solid #823657; outline-offset: 3px; }
 
 @media (prefers-reduced-motion: no-preference) {
