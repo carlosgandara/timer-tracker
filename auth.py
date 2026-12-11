@@ -519,6 +519,9 @@ def neon_account(mode):
                 db.session.rollback()
                 return jsonify(error="An account was just created with this email. Try signing in instead."), 409
         if not user or not user.verified or user.email != email:
+            if mode == "signin" and not identity and not User.query.filter_by(email=email).first():
+                return jsonify(error="You can create a Happi Rabbit account with this Google email.",
+                               code="google_signup_available"), 403
             return jsonify(error="This Google account is not connected to a Happi Rabbit profile. Use the main sign-in page or create a new account."), 403
         return start_tracker_session(user, jsonify(location=url_for("index")))
 

@@ -5,6 +5,7 @@ export function setupGoogleSignIn(client) {
     const stateKey = `happi-google:${route}`;
     const current = new URL(window.location.href);
     const policyForm = document.getElementById('google-signup-policy');
+    const signupRecovery = document.getElementById('google-signup-recovery');
     if (policyForm) policyForm.addEventListener('submit', event => event.preventDefault());
 
     function show(text) {
@@ -36,12 +37,19 @@ export function setupGoogleSignIn(client) {
             return;
         }
         const result = await response.json();
+        if (signupRecovery && result.code === 'google_signup_available') {
+            show(result.error);
+            signupRecovery.hidden = false;
+            signupRecovery.querySelector('button').focus();
+            return;
+        }
         if (!response.ok) throw new Error(result.error || 'Unable to connect this Google account.');
         window.location.replace(result.location);
     }
 
     button.addEventListener('click', async () => {
         if (policyForm && !policyForm.reportValidity()) return;
+        if (signupRecovery) signupRecovery.hidden = true;
         button.disabled = true;
         show('Opening Google sign-in…');
         try {

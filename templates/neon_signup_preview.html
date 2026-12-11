@@ -28,9 +28,14 @@
     </form>
     {% endif %}
     <button class="google-auth-button" id="google-auth-button" type="button" disabled>Continue with Google</button>
+    {% if neon_mode == 'signin' %}
+    <form id="google-signup-recovery" action="{{ url_for('auth.neon_account', mode='signup') }}" hidden>
+        <button class="google-auth-button" type="submit">Create account with Google</button>
+    </form>
+    {% endif %}
     {% if neon_mode == 'link' %}<div class="account-links"><a href="{{ url_for('profile') }}">Back to Profile</a></div>{% endif %}
     {% endif %}
     <p id="neon-auth-message" class="account-message" role="status" hidden></p>
 </div>
-<script type="module" src="{{ url_for('static', filename='js/neon-signup.bundle.js', v=2) }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/neon-signup.bundle.js', v=3) }}"></script>
 {% endblock %}

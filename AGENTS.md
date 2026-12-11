@@ -1,13 +1,39 @@
 # Timer Tracker repository instructions
 
-## Sign-in interface
+## Communication
 
-- Present Google sign-in and registration as clear, professionally styled buttons with descriptive labels and visible keyboard focus.
-- Keep the Google handoff focused on Google. Keep the regular email/password form on the main sign-in page.
+- Reply with facts, without apologies or emotional validation. Lead with the answer or immediate next action in plain language. Define unfamiliar terms when they first matter.
+- For a process, give the full workflow from the user's current stage to a verified result. Include steps that depend on something the user cannot do yet. For each relevant step, identify who acts, what they prepare, who receives each copy, where and how it is submitted, deadlines, proof to keep, how to confirm success, and what to do if a deadline is missed or a submission fails. Use verified official links or exact addresses when available.
+- When evaluating a decision, explain the facts that matter, why they matter, what can go wrong, what evidence would change the answer, and what to do in each likely case. Give a concrete example when needed. Use facts and documents already provided. Distinguish verified facts from assumptions and ask only for information that materially changes the work.
+- When the user points out an omission, supply the missing detail or fix it. Skip self-blame, repeated summaries, and explanations of the assistant's process. Before replying, check that all parts are addressed and the user can act without another chat. Keep simple answers short.
+
+## Sign-in and accounts
+
+- Use the Happi Rabbit name in customer-facing authentication. Present Google sign-in and registration as professionally styled buttons, never as plain text links. Use clear labels and visible keyboard focus. Keep the Google handoff focused on Google, with no “Use my password” control. Keep the regular email/password form on the main sign-in page. Do not display a Google account linking action in Profile.
+- Support registration with a Google account without requiring a separate customer-facing Neon account or a Happi Rabbit password. Require the age and policy confirmations before creating the tracker profile. Use the production Google OAuth client for live sign-in. Keep OAuth secrets out of Git and tool output. Test the callback and tracker session separately, and report which steps were verified.
+- Test both starting points for a first-time Google user: the registration page and **Continue with Google** on the sign-in page. If Google verifies the identity but there is no matching tracker account, show a **Create account with Google** button on that screen. Take the user to the required age and policy confirmations before creating the profile. If an existing tracker account has the same email, explain how to sign in to it without automatically linking the identity or creating a duplicate account.
+- Show Terms of Service and Privacy Policy links below sign-in and alongside registration confirmations. Keep them off the signed-in footer. Validate both the 18+ confirmation and policy agreement on the server. Record the timestamp and policy versions without asking for a birth date or ID. Preserve the existing-account prompt for users without a recorded acceptance.
+- Use plain, friendly language for password errors. Verification email should have a clear **Verify my email** button, a backup URL, and instructions for an expired link. New verification links last one hour.
+- Keep the signed-in menu to **Timer**, **Dashboard**, **Settings**, and **Profile**. In Profile, show the account email, a large, easy-to-find **Sign Out** button, **Change Password**, **Export Database**, **Import Database**, and **Time Report & Export for AI**. Separate the red **Delete Account** action at the bottom.
+- Changing an existing Happi Rabbit password from Profile requires the current password and the new password twice, with no email code. Account deletion requires the current password and final confirmation. Explain that deletion removes the live profile, activities, time logs, and active timer, and signs the user out. Preserve account ownership when adding sign-in methods, and never give a new identity access to an existing profile based solely on a matching email.
+
+## Timers and navigation
+
+- Allow one active stopwatch or countdown per account. The same account sees its active timer across devices. One account's timer must never block, appear in, or be controlled by a different account.
+- Use the browser's named time zone on Dashboard and display it beside **Your Week**. Store timer instants in UTC. Apply the selected zone's daylight-saving rules and split sessions at local midnight without changing elapsed time. Keep existing links using a fixed offset usable.
+- Keep navigation smooth on Dashboard, Settings, and Profile. Do not show stale account data while loading or when restoring browser history. Show the centered Grim Reaper clock only when a load takes long enough to notice. Keep the clock still when reduced motion is enabled.
+
+## Import, export, and reports
+
+- Profile's database export is a portable SQLite backup of the signed-in user's tracker data, even when the live database is PostgreSQL. Keep account credentials and other users' data out of exports.
+- Preview SQLite imports before changing data. Identify matching dates using the user's Dashboard time zone. Replace logs only on those dates, preserving unrelated dates and the portions of overnight entries outside the replaced dates. Require a fresh backup of the current data and a separate, explicit **Confirm and Replace** action. Show the warning before the action and provide a way to download the backup again. Do not hide the workflow behind a disabled checkbox.
+- Offer weekly, monthly, yearly, and custom **From** and **Through** date ranges. CSV exports for AI and Excel include only the selected period, with activity names, start and end times, durations, and the time zone. The print-to-PDF report uses the current Happi Rabbit logo, a chart of time by activity, and activity totals ordered by time spent.
+- Keep the report copy tied to the app's purpose. The requested lines are “Money comes back. Time doesn’t.”, “You only spend today once.”, “Track hours like dollars.”, “Where’d your day go?”, and “Spend time on purpose.”
 
 ## Keep the app portable
 
 - Keep application code and its storage configuration independent of the hosting provider. Use the same database contract on a laptop, in Docker, on Railway, and on other hosts. Keep provider-specific setup in deployment configuration.
+- Keep the GitHub README current with what Happi Rabbit does, how to run it, and the roles of Neon, Railway, and Brevo.
 - Local development may use SQLite out of the box. In hosted deployments, use `DATABASE_URL` to point to an existing SQLite database on persistent storage or to an existing PostgreSQL database.
 - Production startup must fail if the configured database is missing, unreadable, or uninitialized. Validate it before creating tables or seeding default activities. Creating a new database must be an explicit setup step.
 - In production, set `REQUIRE_EXISTING_DATABASE=1` together with `DATABASE_URL`. For SQLite on a volume mounted at `/data`, set `DATABASE_URL=sqlite:////data/colors.db` after the verified database file has been copied there.
@@ -22,9 +48,9 @@
 
 ## How database selection works
 
-`config.py` uses `DATABASE_URL` when set. Otherwise it uses SQLite at `$RAILWAY_VOLUME_MOUNT_PATH/colors.db` when Railway provides a mount path, or `colors.db` in the application directory. A volume mounted at `/data` gives the app `/data/colors.db`. The application-directory fallback is suitable for local development. On Railway it uses the deployment container's ephemeral filesystem.
+`config.py` uses `DATABASE_URL` when set. Without it, local development falls back to `accounts.db` in the application directory. Set the database URL explicitly for a mounted SQLite deployment. Railway's current production deployment uses Neon PostgreSQL.
 
-With `REQUIRE_EXISTING_DATABASE=1`, `app.py` checks for the existing database and its core tables before creating any feature tables, and skips default activity seeding. Without the guard, startup creates missing tables and seeds eight activities if the activity table is empty. Attaching an empty volume does not copy existing data into it.
+With `REQUIRE_EXISTING_DATABASE=1`, `app.py` checks for the existing database and its core tables before creating additive feature tables. To initialize a new, empty database, explicitly set `INITIALIZE_DATABASE=1` with the existing-database guard off. The eight default activities are added when a new tracker account is verified or created through verified Google registration. Attaching an empty volume does not copy existing data into it.
 
 ## Incident and recovery
 

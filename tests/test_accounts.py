@@ -94,9 +94,12 @@ class AccountWorkflowTest(unittest.TestCase):
                 snapshot.deserialize(visitor.get("/export-database").data)
                 self.assertEqual(snapshot.execute("SELECT activity, duration FROM logs").fetchall(), [("Work", 60)])
             newcomer = app.test_client()
+            self.assertIn(b'google-signup-recovery', newcomer.get("/neon-account/signin").data)
             self.assertEqual(newcomer.get("/neon-account/signup").status_code, 200)
             new_email = "google-new@example.test"
             new_token = signed(sub="new-google-id", email=new_email)
+            missing = submit(newcomer, "/neon-account/signin", {"token": new_token}, as_json=True)
+            self.assertEqual(missing.json["code"], "google_signup_available")
             self.assertEqual(submit(newcomer, "/neon-account/signup", {"token": new_token, **POLICY_FIELDS}, as_json=True).status_code, 200)
             self.assertIn(new_email.encode(), newcomer.get("/profile").data)
             with app.app_context():
