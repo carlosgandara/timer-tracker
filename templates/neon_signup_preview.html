@@ -32,10 +32,10 @@
         <button class="countdown-start" type="submit">Create Happi Rabbit Account</button>
     </form>
     {% endif %}
-    <button class="google-auth-button" id="google-auth-button" type="button" disabled>Continue with Google</button>
+    <button class="google-auth-button" id="google-auth-button" type="button" disabled><img src="{{ url_for('static', filename='google-g.svg') }}" width="18" height="18" alt="">Continue with Google</button>
     {% if neon_mode == 'signin' %}
     <form id="google-signup-recovery" action="{{ url_for('auth.neon_account', mode='signup') }}" hidden>
-        <button class="google-auth-button" type="submit">Create account with Google</button>
+        <button class="google-auth-button" type="submit"><img src="{{ url_for('static', filename='google-g.svg') }}" width="18" height="18" alt="">Create account with Google</button>
     </form>
     {% endif %}
     {% if neon_mode == 'link' %}<div class="account-links"><a href="{{ url_for('profile') }}">Back to Profile</a></div>{% endif %}
