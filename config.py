@@ -17,6 +17,9 @@ def database_uri(database_url):
 
 
 class Config:
+    NEON_AUTH_PREVIEW = os.getenv("NEON_AUTH_PREVIEW") == "1"
+    NEON_AUTH_LINKING = os.getenv("NEON_AUTH_LINKING") == "1"
+    NEON_AUTH_BASE_URL = os.getenv("NEON_AUTH_BASE_URL", "")
     SECRET_KEY = os.getenv("SECRET_KEY")
     JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
     BASE_URL = os.getenv("BASE_URL", "").rstrip("/")

@@ -61,3 +61,6 @@ alembic.ini
 venv/
 __pycache__/
 *.db
+.neon
+node_modules/
+static/js/neon-signup.bundle.js

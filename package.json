@@ -1,0 +1,14 @@
+{
+  "private": true,
+  "scripts": {
+    "build:neon-auth": "esbuild frontend/neon-signup.js --bundle --format=esm --outfile=static/js/neon-signup.bundle.js"
+  },
+  "dependencies": {
+    "@neon/auth": "0.8.2",
+    "@neon/config": "^1.14.20",
+    "@neon/env": "^2.1.23"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

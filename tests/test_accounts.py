@@ -58,6 +58,53 @@ def submit(client, path, data=None, *, as_json=False):
 
 
 class AccountWorkflowTest(unittest.TestCase):
+    def test_neon_login_requires_verified_token_and_explicit_profile_link(self):
+        import jwt
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from types import SimpleNamespace
+
+        tracker, visitor = app.test_client(), app.test_client()
+        email = "neon-link@example.test"
+        self.register(tracker, email)
+        self.assertEqual(submit(tracker, "/log", {"color": "blue", "duration": 60}, as_json=True).status_code, 200)
+        key = Ed25519PrivateKey.generate()
+        now = datetime.now().timestamp()
+        issuer = "https://neon-auth.example.test"
+        claims = dict(iss=issuer, aud=issuer, sub="test-neon-subject", exp=now + 600, iat=now,
+                      email=email, emailVerified=True, role="authenticated")
+
+        def signed(**changes):
+            return jwt.encode({**claims, **changes}, key, algorithm="EdDSA")
+
+        with patch.dict(app.config, {"NEON_AUTH_LINKING": True, "NEON_AUTH_BASE_URL": issuer + "/auth"}), \
+                patch("auth.neon_public_keys") as keys:
+            keys.return_value.get_signing_key_from_jwt.return_value = SimpleNamespace(key=key.public_key())
+            visitor.get("/login")
+            self.assertEqual(submit(visitor, "/neon-account/signup", {"token": signed()}, as_json=True).status_code, 400)
+            self.assertEqual(submit(visitor, "/neon-account/signup", {"token": signed(), **POLICY_FIELDS}, as_json=True).status_code, 409)
+            self.assertEqual(submit(visitor, "/neon-account/signin", {"token": signed()}, as_json=True).status_code, 403)
+            self.assertEqual(submit(tracker, "/neon-account/link", {"token": signed(emailVerified=False)}, as_json=True).status_code, 401)
+            self.assertEqual(submit(tracker, "/neon-account/link", {"token": signed(email="other@example.test")}, as_json=True).status_code, 403)
+            self.assertEqual(submit(tracker, "/neon-account/link", {"token": signed(aud="https://wrong.example.test")}, as_json=True).status_code, 401)
+            self.assertEqual(submit(tracker, "/neon-account/link", {"token": signed()}, as_json=True).status_code, 200)
+            self.assertEqual(submit(tracker, "/neon-account/link", {"token": signed(sub="different")}, as_json=True).status_code, 409)
+            self.assertEqual(submit(visitor, "/neon-account/signin", {"token": signed()}, as_json=True).status_code, 200)
+            self.assertIn(email.encode(), visitor.get("/profile").data)
+            with closing(sqlite3.connect(":memory:")) as snapshot:
+                snapshot.deserialize(visitor.get("/export-database").data)
+                self.assertEqual(snapshot.execute("SELECT activity, duration FROM logs").fetchall(), [("Work", 60)])
+            newcomer = app.test_client()
+            self.assertEqual(newcomer.get("/neon-account/signup").status_code, 200)
+            new_email = "google-new@example.test"
+            new_token = signed(sub="new-google-id", email=new_email)
+            self.assertEqual(submit(newcomer, "/neon-account/signup", {"token": new_token, **POLICY_FIELDS}, as_json=True).status_code, 200)
+            self.assertIn(new_email.encode(), newcomer.get("/profile").data)
+            with app.app_context():
+                created = User.query.filter_by(email=new_email).one()
+                self.assertEqual(ColorMap.query.filter_by(owner_id=created.id).count(), 8)
+                self.assertEqual(Log.query.filter_by(owner_id=created.id).count(), 0)
+                self.assertTrue(PolicyAcceptance.query.filter_by(user_id=created.id).first())
+
     def test_time_report_exports_only_the_accounts_selected_local_dates(self):
         first, second = app.test_client(), app.test_client()
         self.register(first, "report-first@example.test")

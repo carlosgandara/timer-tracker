@@ -47,7 +47,11 @@
         {% endif %}
     </div>
 </div>
+{% if mode == 'Register' and config.NEON_AUTH_LINKING %}
+<div class="account-links"><a href="{{ url_for('auth.neon_account', mode='signup') }}">Create account with Google</a></div>
+{% endif %}
 {% if mode == 'Sign in' %}
 <footer class="policy-footer"><a href="{{ url_for('auth.terms') }}">Terms of Service</a><a href="{{ url_for('auth.privacy') }}">Privacy Policy</a></footer>
+{% if config.NEON_AUTH_LINKING %}<div class="account-links"><a href="{{ url_for('auth.neon_account', mode='signin') }}">Continue with Google</a></div>{% endif %}
 {% endif %}
 {% endblock %}

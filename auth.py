@@ -1,6 +1,7 @@
 """Adapted from carlosgandara/python-flask-jwt-auth (76cc638)."""
 
 from datetime import datetime, timedelta
+from functools import lru_cache
 from hashlib import sha256
 from hmac import compare_digest
 import json
@@ -8,7 +9,7 @@ import re
 from secrets import token_urlsafe
 from time import time
 from urllib.error import HTTPError
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
@@ -19,10 +20,11 @@ from flask import (
     request, session, url_for,
 )
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
-from models import AccountToken, AuthAttempt, ColorMap, LoginSession, PolicyAcceptance, User, db
+from models import AccountToken, AuthAttempt, ColorMap, LoginSession, NeonIdentity, PolicyAcceptance, User, db
 
 
 auth = Blueprint("auth", __name__)
@@ -53,10 +55,11 @@ def csrf_token():
     return session["csrf_token"]
 
 
-def policy_error():
-    if (request.form.get("terms_version"), request.form.get("privacy_version")) != (TERMS_VERSION, PRIVACY_VERSION):
+def policy_error(fields=None):
+    fields = request.form if fields is None else fields
+    if (fields.get("terms_version"), fields.get("privacy_version")) != (TERMS_VERSION, PRIVACY_VERSION):
         return "Review the current Terms of Service and Privacy Policy and try again."
-    if request.form.get("age_confirmed") != "1" or request.form.get("policy_agreed") != "1":
+    if fields.get("age_confirmed") != "1" or fields.get("policy_agreed") != "1":
         return "Confirm that you are 18 or older and agree to the terms before continuing."
     return None
 
@@ -337,12 +340,16 @@ def verify_email():
         return render_form("Register", "This verification link is invalid or expired. Register again to request a new one.", 400)
     user = db.session.get(User, user_id)
     user.verified = True
-    db.session.add_all(
-        ColorMap(owner_id=user.id, color=color, hex_code=hex_code, activity=activity, is_gradient=False)
-        for color, hex_code, activity in DEFAULT_ACTIVITIES
-    )
+    add_default_activities(user.id)
     db.session.commit()
     return render_form("Sign in", "Email verified. You can sign in.")
+
+
+def add_default_activities(user_id):
+    db.session.add_all(
+        ColorMap(owner_id=user_id, color=color, hex_code=hex_code, activity=activity, is_gradient=False)
+        for color, hex_code, activity in DEFAULT_ACTIVITIES
+    )
 
 
 @auth.route("/login", methods=["GET", "POST"])
@@ -357,6 +364,10 @@ def login():
     ).with_for_update().first()
     if not password_matches(user, request.form.get("password", "")) or not user.verified:
         return render_form("Sign in", "Check your email and password, and verify your email before signing in.", 401)
+    return start_tracker_session(user, redirect(url_for("index"), code=303))
+
+
+def start_tracker_session(user, response):
     secret = token_urlsafe(32)
     login_session = LoginSession(
         id=uuid4().hex, user_id=user.id, refresh_digest=digest(secret), expires_at=utcnow() + REFRESH_AGE,
@@ -364,8 +375,7 @@ def login():
     db.session.add(login_session)
     db.session.commit()
     session.clear()
-    return set_auth_cookies(redirect(url_for("index"), code=303),
-                            (sign_access(login_session), f"{login_session.id}.{secret}"))
+    return set_auth_cookies(response, (sign_access(login_session), f"{login_session.id}.{secret}"))
 
 
 @auth.post("/logout")
@@ -424,3 +434,105 @@ def reset_password():
 def health():
     db.session.execute(db.select(User.id).limit(1))
     return jsonify(status="ok")
+
+
+@auth.get("/neon-signup-preview")
+def neon_signup_preview():
+    if not current_app.config["NEON_AUTH_PREVIEW"]:
+        abort(404)
+    base = urlsplit(current_app.config["BASE_URL"])
+    if base.hostname not in {"localhost", "127.0.0.1", "::1"}:
+        abort(404)
+    url = neon_endpoint()
+    return render_template("neon_signup_preview.html", neon_auth_url=url, neon_mode="preview")
+
+
+def neon_endpoint():
+    url = current_app.config["NEON_AUTH_BASE_URL"].rstrip("/")
+    endpoint = urlsplit(url)
+    if (endpoint.scheme != "https" or not endpoint.hostname or endpoint.username or endpoint.password
+            or endpoint.query or endpoint.fragment):
+        abort(503, "Configure the Neon Auth URL first.")
+    return url
+
+
+@lru_cache(maxsize=4)
+def neon_public_keys(url):
+    return jwt.PyJWKClient(url + "/.well-known/jwks.json", timeout=5)
+
+
+def verified_neon_identity(url, token):
+    if not isinstance(token, str) or len(token) > 8192:
+        raise jwt.InvalidTokenError("Invalid identity token")
+    endpoint = urlsplit(url)
+    issuer = f"{endpoint.scheme}://{endpoint.netloc}"
+    key = neon_public_keys(url).get_signing_key_from_jwt(token)
+    claims = jwt.decode(token, key.key, algorithms=["EdDSA"], issuer=issuer, audience=issuer,
+                        options={"require": ["sub", "exp", "iat", "iss", "aud", "email", "emailVerified"]})
+    subject, email = claims["sub"], claims["email"]
+    if (not isinstance(subject, str) or not 0 < len(subject) <= 128 or not isinstance(email, str)
+            or claims["emailVerified"] is not True or claims.get("role") != "authenticated" or claims.get("banned")):
+        raise jwt.InvalidTokenError("Use a verified Neon account")
+    return issuer, subject, email.strip().lower()
+
+
+@auth.route("/neon-account/<mode>", methods=["GET", "POST"])
+def neon_account(mode):
+    if not current_app.config["NEON_AUTH_LINKING"] or mode not in {"link", "signin", "signup"}:
+        abort(404)
+    url = neon_endpoint()
+    login_session = get_login() if mode == "link" else None
+    if mode == "link" and not login_session:
+        return redirect(url_for("auth.login"), code=303)
+    if request.method == "GET":
+        return render_template("neon_signup_preview.html", neon_auth_url=url, neon_mode=mode,
+                               terms_version=TERMS_VERSION, privacy_version=PRIVACY_VERSION)
+
+    owner_id = login_session.user_id if login_session else None
+    throttle()
+    body = request.get_json(silent=True)
+    if mode == "signup" and (error := policy_error(body if isinstance(body, dict) else {})):
+        return jsonify(error=error), 400
+    token = body.get("token") if isinstance(body, dict) else None
+    try:
+        issuer, subject, email = verified_neon_identity(url, token)
+    except (jwt.PyJWTError, OSError, ValueError):
+        return jsonify(error="Sign in with a verified Google email and try again."), 401
+
+    if owner_id is None:
+        identity = NeonIdentity.query.filter_by(issuer=issuer, subject=subject).first()
+        user = db.session.get(User, identity.user_id) if identity else None
+        if mode == "signup" and not identity:
+            if len(email) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+                return jsonify(error="Choose a Google account with a valid email address."), 400
+            if User.query.filter_by(email=email).first():
+                return jsonify(error="This email already has a Happi Rabbit account. Sign in with your password and link Google in Profile."), 409
+            try:
+                user = User(email=email, password_hash=hash_password(token_urlsafe(32)), verified=True)
+                db.session.add(user)
+                db.session.flush()
+                db.session.add(NeonIdentity(user_id=user.id, issuer=issuer, subject=subject))
+                record_policy_acceptance(user.id)
+                add_default_activities(user.id)
+                return start_tracker_session(user, jsonify(location=url_for("index")))
+            except IntegrityError:
+                db.session.rollback()
+                return jsonify(error="An account was just created with this email. Try signing in instead."), 409
+        if not user or not user.verified or user.email != email:
+            return jsonify(error="Sign in with your Happi Rabbit password, then link Google in Profile."), 403
+        return start_tracker_session(user, jsonify(location=url_for("index")))
+
+    user = db.session.get(User, owner_id)
+    if not user or not user.verified or user.email != email:
+        return jsonify(error="Use the Google account with the same verified email as your Happi Rabbit profile."), 403
+    identity = db.session.get(NeonIdentity, owner_id)
+    if identity and (identity.issuer, identity.subject) != (issuer, subject):
+        return jsonify(error="This profile already has a different sign-in identity linked."), 409
+    if not identity:
+        db.session.add(NeonIdentity(user_id=owner_id, issuer=issuer, subject=subject))
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            return jsonify(error="This Neon identity is already linked. Check your Profile."), 409
+    return jsonify(location=url_for("profile"))

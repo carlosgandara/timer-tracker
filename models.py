@@ -11,6 +11,14 @@ class User(db.Model):
     verified = db.Column(db.Boolean, nullable=False, default=False)
 
 
+class NeonIdentity(db.Model):
+    __tablename__ = "neon_identities"
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), primary_key=True)
+    issuer = db.Column(db.String(512), nullable=False)
+    subject = db.Column(db.String(128), nullable=False)
+    __table_args__ = (db.UniqueConstraint("issuer", "subject"),)
+
+
 class PolicyAcceptance(db.Model):
     __tablename__ = "policy_acceptances"
     user_id = db.Column(db.Integer, db.ForeignKey("users.id"), primary_key=True)

@@ -1,7 +1,7 @@
 from flask import Flask, g, render_template, request, jsonify, redirect, url_for, flash, send_file, current_app
 from config import Config
 from models import (
-    db, AccountToken, ColorMap, Countdown, Log, LoginSession, PolicyAcceptance,
+    db, AccountToken, ColorMap, Countdown, Log, LoginSession, NeonIdentity, PolicyAcceptance,
     TimerSession, TrackerImport, User, next_timer_id,
 )
 from auth import hash_password, install_auth, password_error, password_matches, signed_out_response, throttle
@@ -60,16 +60,19 @@ with app.app_context():
                     raise RuntimeError("The database uses a different schema. Import its records into a new account database.")
     except SQLAlchemyError:
         raise RuntimeError("The configured database could not be opened.") from None
-    core_tables = set(db.metadata.tables) - {PolicyAcceptance.__tablename__}
+    additions = (PolicyAcceptance.__table__, NeonIdentity.__table__)
+    core_tables = set(db.metadata.tables) - {table.name for table in additions}
     if not core_tables.issubset(existing_tables):
         if require_existing_database or not app.config["INITIALIZE_DATABASE"] or existing_tables:
             raise RuntimeError("Initialize a new, empty Timer Tracker database before starting.")
         db.create_all()
-    elif PolicyAcceptance.__tablename__ not in existing_tables:
+    elif any(table.name not in existing_tables for table in additions):
         with db.engine.begin() as connection:
             if connection.dialect.name == "postgresql":
                 connection.execute(text("SELECT pg_advisory_xact_lock(742037284)"))
-            connection.execute(CreateTable(PolicyAcceptance.__table__, if_not_exists=True))
+            for table in additions:
+                if table.name not in existing_tables:
+                    connection.execute(CreateTable(table, if_not_exists=True))
 
 # ---------- Routes ----------
 
@@ -237,7 +240,7 @@ def close_account(email):
 
 
 def delete_account_records(user):
-    for model in (AccountToken, LoginSession, PolicyAcceptance):
+    for model in (AccountToken, LoginSession, NeonIdentity, PolicyAcceptance):
         model.query.filter_by(user_id=user.id).delete()
     for model in (Log, ColorMap, TimerSession, Countdown, TrackerImport):
         model.query.filter_by(owner_id=user.id).delete()
@@ -250,7 +253,8 @@ def profile():
     user = db.session.get(User, g.user_id)
     if user is None:
         return signed_out_response()
-    return render_template("profile.html", email=user.email)
+    linked = app.config["NEON_AUTH_LINKING"] and db.session.get(NeonIdentity, user.id) is not None
+    return render_template("profile.html", email=user.email, neon_linked=linked)
 
 
 def import_confirmation():

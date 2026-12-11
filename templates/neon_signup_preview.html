@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container rabbit-account" id="neon-signup-preview" data-auth-url="{{ neon_auth_url }}" data-mode="{{ neon_mode }}">
+    <h1>{{ {'preview': 'Neon Auth preview', 'link': 'Link Google Account', 'signin': 'Continue with Google', 'signup': 'Create account with Google'}[neon_mode] }}</h1>
+    {% if neon_mode == 'preview' %}
+    <p>Use a test email you control. This preview does not create a tracker profile or grant access to existing logs.</p>
+    <form class="account-form" id="neon-auth-form" method="post">
+        <label for="neon-name">Name <small>(required for signup)</small></label>
+        <input id="neon-name" name="display_name" autocomplete="name" maxlength="100">
+        <label for="neon-email">Email</label>
+        <input id="neon-email" name="email" type="email" autocomplete="email" required>
+        <label for="neon-password">Password</label>
+        <input id="neon-password" type="password" autocomplete="new-password" minlength="8" required>
+        <button class="countdown-start" name="action" value="signup" disabled>Sign up</button>
+        <button class="countdown-start" name="action" value="signin" disabled>Sign in</button>
+    </form>
+    <button class="countdown-start" id="neon-auth-signout" type="button" hidden>Sign out</button>
+    {% else %}
+    {% if neon_mode == 'link' %}<p>Choose the Google account with the same email as your Happi Rabbit profile.</p>
+    {% elif neon_mode == 'signin' %}<p>Use the Google account you linked from Profile.</p>{% endif %}
+    {% if neon_mode == 'signup' %}
+    <form id="google-signup-policy" class="account-form" method="post">
+        <input type="hidden" name="terms_version" value="{{ terms_version }}">
+        <input type="hidden" name="privacy_version" value="{{ privacy_version }}">
+        <label class="policy-checkbox"><input type="checkbox" name="age_confirmed" value="1" required><span>I am 18 or older.</span></label>
+        <label class="policy-checkbox"><input type="checkbox" name="policy_agreed" value="1" required><span>I agree to the Terms of Service and acknowledge the Privacy Policy.</span></label>
+        <div class="policy-links"><a href="{{ url_for('auth.terms') }}" target="_blank" rel="noopener">Terms of Service</a><a href="{{ url_for('auth.privacy') }}" target="_blank" rel="noopener">Privacy Policy</a></div>
+    </form>
+    {% endif %}
+    <button class="countdown-start" id="google-auth-button" type="button" disabled>Continue with Google</button>
+    {% set back = {'link': ('profile', 'Back to Profile'), 'signup': ('auth.register', 'Register with email'), 'signin': ('auth.login', 'Use my password')}[neon_mode] %}
+    <div class="account-links"><a href="{{ url_for(back[0]) }}">{{ back[1] }}</a></div>
+    {% endif %}
+    <p id="neon-auth-message" class="account-message" role="status" hidden></p>
+</div>
+<script type="module" src="{{ url_for('static', filename='js/neon-signup.bundle.js') }}"></script>
+{% endblock %}
