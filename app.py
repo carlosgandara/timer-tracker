@@ -1,4 +1,4 @@
-from flask import Flask, g, render_template, request, jsonify, redirect, url_for, flash, send_file
+from flask import Flask, g, render_template, request, jsonify, redirect, url_for, flash, send_file, current_app
 from config import Config
 from models import (
     db, AccountToken, ColorMap, Countdown, Log, LoginSession, PolicyAcceptance,
@@ -7,8 +7,12 @@ from models import (
 from auth import hash_password, install_auth, password_error, password_matches, signed_out_response, throttle
 from dashboard_time import dashboard_zone, gap_input_time, local_boundary, to_local, to_utc
 from tracker_backup import export_tracker, import_tracker
+from profile_import import MAX_IMPORT_BYTES, apply_tracker_import, plan_replacement, read_tracker_upload
 import click
+from hashlib import sha256
+from itsdangerous import BadData, URLSafeTimedSerializer
 from pathlib import Path
+import sqlite3
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.schema import CreateTable
@@ -20,6 +24,7 @@ from urllib.parse import urlsplit
 
 app = Flask(__name__)
 app.config.from_object(Config)
+app.config["MAX_CONTENT_LENGTH"] = MAX_IMPORT_BYTES + 64 * 1024
 for key in ("SECRET_KEY", "JWT_SECRET_KEY"):
     if len((app.config[key] or "").encode()) < 32:
         raise RuntimeError(f"{key} must contain at least 32 bytes.")
@@ -176,6 +181,87 @@ def profile():
     if user is None:
         return signed_out_response()
     return render_template("profile.html", email=user.email)
+
+
+def import_confirmation():
+    return URLSafeTimedSerializer(current_app.secret_key, salt="tracker-file-import")
+
+
+def read_import_confirmation():
+    token = request.form.get("preview_token", "")
+    details = import_confirmation().loads(token, max_age=900)
+    if details.get("owner") != g.user_id or details.get("kind") != "preview":
+        raise BadData("Wrong import preview")
+    return details
+
+
+def tracker_running():
+    return owned(TimerSession).first() is not None or owned(Countdown).first() is not None
+
+
+@app.route("/profile/import", methods=["GET", "POST"])
+def import_profile():
+    if request.method == "GET":
+        return render_template("profile_import.html")
+    try:
+        activities, logs, source_running, fingerprint = read_tracker_upload(request.files.get("snapshot"))
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+    except (sqlite3.Error, OverflowError, TypeError):
+        return jsonify(error="The file could not be read as a Happi Rabbit SQLite export."), 400
+
+    confirm = request.form.get("action") == "import"
+    try:
+        prior = read_import_confirmation() if confirm else None
+    except BadData:
+        return jsonify(error="This preview expired. Preview the file again."), 409
+    zone, zone_label, zone_args = dashboard_zone(
+        prior.get("tz") if prior else request.form.get("tz"), prior.get("offset", 0) if prior else 0,
+    )
+    lock_activity_writes()
+    if tracker_running():
+        return jsonify(error="Stop and save your running timer before importing."), 409
+    snapshot = export_tracker(g.user_id)
+    details = {"kind": "preview", "owner": g.user_id, "file": fingerprint,
+               "state": sha256(snapshot).hexdigest(), **zone_args}
+    if prior is not None and prior != details:
+        return jsonify(error="Your file or tracker data changed. Preview the file again."), 409
+    try:
+        changes, dates = plan_replacement(g.user_id, logs, zone)
+    except (OverflowError, ValueError):
+        return jsonify(error="A date in the export is outside the supported range."), 400
+    if not confirm:
+        return jsonify(preview_token=import_confirmation().dumps(details), zone=zone_label,
+                       logs=len(logs), activities=len(activities), source_running=source_running,
+                       replaced_logs=len(changes), date_count=len(dates), dates=[date.isoformat() for date in dates[:12]])
+
+    if changes:
+        try:
+            backup = import_confirmation().loads(request.form.get("backup_token", ""), max_age=900)
+        except BadData:
+            backup = None
+        if backup != {**details, "kind": "backup"} or request.form.get("replace_confirmed") != "1":
+            return jsonify(error="Download the current backup and confirm replacement first."), 400
+    apply_tracker_import(g.user_id, activities, logs, changes)
+    flash(f"Imported {len(logs)} time logs.")
+    return jsonify(location=url_for("profile"))
+
+
+@app.post("/profile/import/backup")
+def import_profile_backup():
+    try:
+        details = read_import_confirmation()
+    except BadData:
+        return jsonify(error="This preview expired. Preview the file again."), 409
+    lock_activity_writes()
+    snapshot = export_tracker(g.user_id)
+    if sha256(snapshot).hexdigest() != details["state"]:
+        return jsonify(error="Your tracker data changed. Preview the file again."), 409
+    db.session.commit()
+    response = send_file(BytesIO(snapshot), mimetype="application/vnd.sqlite3",
+                         as_attachment=True, download_name="happi-rabbit-before-import.db")
+    response.headers["X-Import-Backup"] = import_confirmation().dumps({**details, "kind": "backup"})
+    return response
 
 
 @app.route("/profile/password", methods=["GET", "POST"])

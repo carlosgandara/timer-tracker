@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container rabbit-account profile-page" data-private-history>
+    <h1>Import Database</h1>
+    <p>Choose a Happi Rabbit SQLite export to bring in its activities and time logs. Stop and save your timer before importing.</p>
+    <form id="tracker-import" class="account-form" method="post" enctype="multipart/form-data"
+          action="{{ url_for('import_profile') }}" data-backup-url="{{ url_for('import_profile_backup') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label for="tracker-snapshot">SQLite export file</label>
+        <input id="tracker-snapshot" name="snapshot" type="file" accept=".db,.sqlite,.sqlite3,application/vnd.sqlite3" required>
+        <button type="submit" class="countdown-start" id="preview-tracker">Preview Import</button>
+    </form>
+    <p id="import-status" class="account-message" role="status" hidden></p>
+    <section id="import-review" class="profile-delete" aria-labelledby="import-review-heading" hidden>
+        <h2 id="import-review-heading" tabindex="-1">Review import</h2>
+        <p id="import-summary"></p>
+        <p id="import-active-warning" hidden>The file has a running timer. Only saved time logs and activities will be imported.</p>
+        <div id="import-replacement" hidden>
+            <p><strong>The new logs will replace your current logs on matching dates.</strong> Logs outside those dates will stay. Download a backup of your current data before continuing.</p>
+            <p id="import-matching-dates"></p>
+            <button class="countdown-start" id="import-backup" type="button">Download Current Backup</button>
+            <label class="policy-checkbox"><input id="confirm-import-replacement" type="checkbox" disabled>
+                <span>I saved my backup and want to replace the logs on these dates.</span></label>
+        </div>
+        <button type="button" class="countdown-start" id="apply-import">Import Database</button>
+    </section>
+    <noscript><p>Enable JavaScript to preview an import and confirm any replacements.</p></noscript>
+    <div class="account-links"><a href="{{ url_for('profile') }}">Back to Profile</a></div>
+</div>
+<script src="{{ url_for('static', filename='js/profile-import.js') }}" defer></script>
+{% endblock %}

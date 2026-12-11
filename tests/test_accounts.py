@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime, timedelta
 import json
+from io import BytesIO
 import os
 from pathlib import Path
 import sqlite3
@@ -42,7 +43,7 @@ os.environ.update({
 from app import app
 from auth import digest, PRIVACY_VERSION, TERMS_VERSION
 from dashboard_time import dashboard_zone, gap_input_time
-from models import AccountToken, Countdown, Log, PolicyAcceptance, User, db
+from models import AccountToken, AuthAttempt, ColorMap, Countdown, Log, PolicyAcceptance, User, db
 
 
 POLICY_FIELDS = {"terms_version": TERMS_VERSION, "privacy_version": PRIVACY_VERSION,
@@ -57,6 +58,11 @@ def submit(client, path, data=None, *, as_json=False):
 
 
 class AccountWorkflowTest(unittest.TestCase):
+    def setUp(self):
+        with app.app_context():
+            AuthAttempt.query.delete()
+            db.session.commit()
+
     def sign_in(self, client, email, password="Password123!"):
         client.get("/login")
         self.assertEqual(submit(client, "/login", {"email": email, "password": password}).status_code, 303)
@@ -232,6 +238,52 @@ class AccountWorkflowTest(unittest.TestCase):
             self.assertIsNone(db.session.get(User, user_id))
             for model in (Log, Countdown):
                 self.assertEqual(model.query.filter_by(owner_id=user_id).count(), 0)
+
+    def test_profile_import_backs_up_and_replaces_only_matching_local_dates(self):
+        source, target = app.test_client(), app.test_client()
+        self.register(source, "import-source@example.test")
+        self.register(target, "import-target@example.test")
+        with app.app_context():
+            source_id = User.query.filter_by(email="import-source@example.test").one().id
+            target_id = User.query.filter_by(email="import-target@example.test").one().id
+            db.session.add_all([
+                ColorMap(owner_id=source_id, color="yoga", hex_code="#124644", activity="Yoga", is_gradient=False),
+                Log(owner_id=source_id, color="yoga", activity="Yoga", duration=1800, timestamp=datetime(2026, 3, 8, 9)),
+                Log(owner_id=target_id, color="blue", activity="Work", duration=7200, timestamp=datetime(2026, 3, 8, 9)),
+                Log(owner_id=target_id, color="red", activity="Exercise", duration=900, timestamp=datetime(2026, 3, 9, 9)),
+            ])
+            db.session.commit()
+        snapshot = source.get("/export-database").data
+        self.assertIn(b"Import Database", target.get("/profile").data)
+        self.assertEqual(target.get("/profile/import").status_code, 200)
+
+        def upload(**fields):
+            return submit(target, "/profile/import", {"snapshot": (BytesIO(snapshot), "colors.db"), **fields})
+
+        preview = upload(tz="America/Los_Angeles")
+        self.assertEqual(preview.status_code, 200, preview.data)
+        self.assertEqual(preview.json["dates"], ["2026-03-08"])
+        self.assertEqual(preview.json["replaced_logs"], 1)
+        token = preview.json["preview_token"]
+        self.assertEqual(upload(action="import", preview_token=token, replace_confirmed="1").status_code, 400)
+        self.assertEqual(submit(source, "/profile/import/backup", {"preview_token": token}).status_code, 409)
+        backup = submit(target, "/profile/import/backup", {"preview_token": token})
+        self.assertEqual(backup.status_code, 200)
+        with closing(sqlite3.connect(":memory:")) as database:
+            database.deserialize(backup.data)
+            self.assertEqual(database.execute("SELECT duration FROM logs ORDER BY timestamp").fetchall(), [(7200,), (900,)])
+        proof = backup.headers["X-Import-Backup"]
+        self.assertEqual(upload(action="import", preview_token=token, backup_token=proof).status_code, 400)
+        applied = upload(action="import", preview_token=token, backup_token=proof, replace_confirmed="1")
+        self.assertEqual(applied.status_code, 200, applied.data)
+        self.assertEqual(upload(action="import", preview_token=token, backup_token=proof, replace_confirmed="1").status_code, 409)
+        with app.app_context():
+            target_logs = Log.query.filter_by(owner_id=target_id).order_by(Log.timestamp).all()
+            self.assertEqual([(row.activity, row.duration) for row in target_logs],
+                             [("Work", 3600), ("Yoga", 1800), ("Exercise", 900)])
+            self.assertEqual(target_logs[0].timestamp, datetime(2026, 3, 8, 8))
+            self.assertEqual(Log.query.filter_by(owner_id=source_id).count(), 1)
+            self.assertIsNotNone(ColorMap.query.filter_by(owner_id=target_id, activity="Yoga").first())
 
     def test_private_accounts_and_one_cross_device_timer(self):
         anonymous, first, same, second = [app.test_client() for _ in range(4)]

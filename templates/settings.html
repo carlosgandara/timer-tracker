@@ -7,7 +7,7 @@
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
             {% for category, message in messages %}
-                <div class="flash {{ category }}">{{ message | safe }}</div>
+                <div class="flash {{ category }}">{{ message }}</div>
             {% endfor %}
         {% endif %}
     {% endwith %}
@@ -52,7 +52,7 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="action" value="delete">
                 <input type="hidden" name="color_id" value="{{ color.id }}">
-                <button type="submit" class="btn-delete" onclick="return confirm('Delete {{ color.activity }}?');">🗑️</button>
+                <button type="submit" class="btn-delete" onclick="return confirm('Delete this activity?');">🗑️</button>
             </form>
         </div>
         {% endfor %}

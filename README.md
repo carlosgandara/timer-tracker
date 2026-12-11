@@ -32,6 +32,7 @@ Use the **+** beside a date to add time you forgot to track. Choose an open slot
 - **Registration** requires confirmation that you are 18 or older, agreement to the Terms of Service, and acknowledgment of the Privacy Policy. Open the verification email and choose **Verify my email** within one hour. Password reset uses a separate link that lasts 15 minutes.
 - **Change Password** in Profile asks for your current password and the new password twice. This device stays signed in, and other devices are signed out.
 - **Export Database** downloads a SQLite file with your activities, time logs, and active timer state. The export excludes passwords, account credentials, and login sessions. Keep downloaded copies private.
+- **Import Database** previews a SQLite export in Profile. If it covers dates you already logged, download a fresh backup and confirm before replacing those dates. Dates follow your Dashboard time zone. The app preserves records outside the matching dates, adds missing activities, and keeps your existing settings for activities with the same name. An active timer in the file is skipped.
 - **Delete Account** asks for your current password and a final confirmation. It removes your account, activities, logs, and active timer from the live database and signs you out on all devices. The Privacy Policy explains recovery copies and how to ask for help.
 
 [Terms of Service](https://timer-tracker-production.up.railway.app/terms) · [Privacy Policy](https://timer-tracker-production.up.railway.app/privacy)
