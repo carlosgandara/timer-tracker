@@ -198,8 +198,9 @@ p { color: #4a5568; margin-bottom: 1.5rem; }
 .danger-button { background: #a0263f; }
 .danger-button:hover { background: #761a2d; }
 #tracker-import input[type="file"] { width: 100%; }
-#import-status, #import-review .policy-checkbox { margin-top: .85rem; }
-#import-review .policy-checkbox { margin-bottom: .85rem; }
+#import-status, .import-final-actions { margin-top: .85rem; }
+#import-final-heading { margin-bottom: .45rem; }
+.import-final-actions { display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
 #import-review button:disabled, #tracker-import button:disabled { opacity: .6; cursor: default; }
 .navigation-loading[hidden] { display: none; }
 .navigation-loading {

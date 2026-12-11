@@ -16,18 +16,22 @@
         <p id="import-summary"></p>
         <p id="import-active-warning" hidden>The file has a running timer. Only saved time logs and activities will be imported.</p>
         <div id="import-replacement" hidden>
-            <p><strong>The new logs will replace your current logs on matching dates.</strong> Logs outside those dates will stay. Download a backup of your current data before continuing.</p>
+            <p><strong>Matching dates will be replaced.</strong> Logs outside those dates will stay. The next step downloads a backup of your current data.</p>
             <p id="import-matching-dates"></p>
-            <button class="countdown-start" id="import-backup" type="button">Download Current Backup</button>
-            <a id="import-backup-link" class="change-color" download="happi-rabbit-before-import.db" hidden>Save backup file again</a>
-            <label class="policy-checkbox"><input id="confirm-import-replacement" type="checkbox" aria-describedby="import-confirmation-hint">
-                <span>I saved my backup and want to replace the logs on these dates.</span></label>
-            <p id="import-confirmation-hint">Download your backup before replacing dates.</p>
         </div>
         <button type="button" class="countdown-start" id="apply-import">Import Database</button>
+        <div id="import-final-confirmation" hidden>
+            <h3 id="import-final-heading" tabindex="-1">Confirm replacement</h3>
+            <p>Check that your backup file is saved. Then confirm to permanently replace the logs on the dates shown above.</p>
+            <a id="import-backup-link" download="happi-rabbit-before-import.db">Download Backup Again</a>
+            <div class="import-final-actions">
+                <button id="confirm-import-replacement" class="countdown-start danger-button" type="button">Confirm and Replace</button>
+                <button id="cancel-import-replacement" class="change-color" type="button">Cancel</button>
+            </div>
+        </div>
     </section>
     <noscript><p>Enable JavaScript to preview an import and confirm any replacements.</p></noscript>
     <div class="account-links"><a href="{{ url_for('profile') }}">Back to Profile</a></div>
 </div>
-<script src="{{ url_for('static', filename='js/profile-import.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/profile-import.js', v=2) }}" defer></script>
 {% endblock %}
